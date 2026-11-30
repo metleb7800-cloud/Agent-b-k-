@@ -56,6 +56,75 @@ def me(c):
     u = rows(c, 'users').get(int(uid))
     return u if u and u.get('active') else None
 
+
+# ---------- İSB şəhadətnaməsi PDF-indən məlumat (Çıxarış) ----------
+def parse_pol(data_url):
+    import base64, io
+    try:
+        from pypdf import PdfReader
+        raw = base64.b64decode(str(data_url).split(',', 1)[1])
+        pages = PdfReader(io.BytesIO(raw)).pages[:2]
+        try: t = '\n'.join((p.extract_text(extraction_mode='layout') or '') for p in pages)  # etiket və dəyər ayrı qatdadır — mövqeyə görə
+        except TypeError: t = '\n'.join((p.extract_text() or '') for p in pages)
+        t = '\n'.join(re.sub(r'[ \t]{2,}', ' ', l).strip() for l in t.splitlines())
+    except Exception:
+        return None
+    def g(rx):
+        m = re.search(rx, t, re.I | re.M)
+        v = (m.group(1).strip() if m else '')
+        return '' if v in ('-', '—') else v
+    def num(v):
+        try: return float(re.sub(r'[^\d.]', '', str(v).replace(' ', '').replace(',', '.')) or 0)
+        except Exception: return 0
+    pol = {
+        'pat': g(r'Şəhadətnamə\s*№\s*([A-Z]{2,5}\d+)'),
+        'start': g(r'minmə tarixi və vaxtı\s*:[ \t]*([\d.]+\s[\d:]+)'), 'end': g(r'düşmə tarixi və vaxtı\s*:[ \t]*([\d.]+\s[\d:]+)'),
+        'company': g(r'4\.1\.\s*Adı:[ \t]*(.+)$'), 'agent': g(r'5\.1\.\s*Adı:[ \t]*(.+)$'),
+        'name': g(r'6\.1\.\s*Adı:[ \t]*(.+)$'), 'fin': g(r'6\.2\.\s*FİN:[ \t]*(\S+)'), 'dl': g(r'6\.3\.[^:]*:[ \t]*(.+)$'),
+        'address': g(r'6\.4\.\s*Ünvanı:[ \t]*(.+)$'), 'phone': g(r'6\.5\.[^:]*:[ \t]*(\S+)'),
+        'dqn': g(r'7\.2\.[^:]*:[ \t]*(\S+)'), 'make': g(r'7\.3\.\s*Marka:[ \t]*(.+)$'), 'model': g(r'7\.4\.\s*Model:[ \t]*(.+)$'),
+        'kind': g(r'7\.5\.\s*Növü:[ \t]*(.+)$'), 'vin': g(r'7\.6\.[^:]*:[ \t]*(\S+)'), 'year': g(r'7\.9\.[^:]*:[ \t]*(\d{4})'),
+        'cc': g(r'7\.10\.[^:]*:[ \t]*([\d.,]+)'), 'kg': g(r'7\.11\.[^:]*:[ \t]*([\d.,]+)'), 'seats': g(r'7\.12\.[^:]*:[ \t]*(\d+)'),
+        'owners': g(r'^8\.[^:]*sayı:[ \t]*(\d+)'), 'legal': g(r'hüquqi şəxs olması:[ \t]*(\S+)'),
+        'premium': g(r'11-2\.\s*Yekun sığorta haqqı \(manat\)[ \t]*:[ \t]*([\d .,]+)') or g(r'^11\.\s*Sığorta haqqı \(manat\)[ \t]*:[ \t]*([\d .,]+)'),
+    }
+    pol['premium'] = round(num(pol['premium']), 2)
+    for k in ('cc', 'kg', 'seats', 'year'): pol[k] = int(num(pol[k])) if pol[k] else 0
+    return pol if (pol['pat'] or pol['dqn']) else None
+
+def attach_pol(c):
+    docs = rows(c, 'docs'); files = None
+    for d in docs.values():
+        if d.get('pdf_file') and (not d.get('pol') or d.get('pol_f') != d.get('pdf_file')):
+            files = files or rows(c, 'files'); f = files.get(i(d['pdf_file']))
+            pol = parse_pol(f.get('data')) if f else None
+            d = dict(d); d['pol'] = pol or {}; d['pol_f'] = d.get('pdf_file'); d.pop('comm', None); put(c, 'docs', d)
+
+def earn_for(V, users, docs):
+    """Qazanc: hər kəs sənədi öz faizi ilə görür; öz sənədindən tam faiz, altındakılardan faiz fərqi."""
+    def cs(uid):  # yuxarıdan çıxılan cəm faiz (qurucu 0)
+        u = users.get(i(uid)); 
+        return sum(float((users.get(i(a)) or {}).get('cut') or 0) for a in str((u or {}).get('path', '')).split('/') if a) if u and not isF(u) else 0
+    def pct(base, uid):
+        return base if base <= 0 else max(0.0, round(base - cs(uid), 2))
+    out, vid, vp = [], i(V['id']), str(V.get('path', ''))
+    for d in docs.values():
+        cm = d.get('comm') or {}
+        if d.get('status') != 'tesdiq' or cm.get('base') is None: continue
+        owner = users.get(i(d.get('user_id'))); op = str((owner or {}).get('path') or d.get('path') or '')
+        if not (isF(V) or (op.startswith(vp) and vp)): continue
+        if isF(V) and not op: op = vp
+        base, prem = float(cm['base']), float(cm.get('prem') or 0)
+        pv = pct(base, vid)
+        if i(d.get('user_id')) == vid or not owner: share = pv
+        else:
+            rest = [x for x in op[len(vp):].split('/') if x] if op.startswith(vp) else []
+            share = pv - (pct(base, rest[0]) if rest else 0)
+        out.append({'id': i(d['id']), 'dqn': d.get('dqn'), 'owner': (owner or {}).get('name') or d.get('from_name') or '', 'own': i(d.get('user_id')) == vid,
+                    'at': d.get('reviewed_at') or d.get('created_at'), 'co': cm.get('co'), 'prem': prem, 'pct': pv,
+                    'amt': round(prem * pv / 100, 2), 'share': round(prem * share / 100, 2), 'sharePct': round(share, 2)})
+    return out
+
 def state_for(c, V):
     base = {'ok': True, 'hasUsers': has_users(c), 'rev': meta(c, 'rev'), 'uid': int(V['id']) if V else 0}
     if not V:
@@ -81,6 +150,7 @@ def state_for(c, V):
                      'cfg': list(rows(c, 'cfg').values()),
                      'camp': list(rows(c, 'camp').values()),
                      'cars': [k for k in rows(c, 'cars').values() if isF(V) or i(k.get('user_id')) == vid or k.get('ok')],
+                     'earn': earn_for(V, users, docs),
                      'myCut': 0 if isF(V) else sum(float(users.get(a, {}).get('cut') or 0) for a in anc),
                      'seq': {k: meta(c, 'seq_' + k) for k in KINDS.values()}}
     return base
@@ -207,7 +277,7 @@ def api():
                 put(c, 'files', {'id': fid, 'document_id': int(d['id']), 'name': name, 'mime': 'application/pdf', 'size': len(data) * 3 // 4, 'data': data, 'pdf': True})
                 d = dict(d); d.update(pdf_file=fid, pdf_at=ts, pdf_seen=False); put(c, 'docs', d)
                 put(c, 'log', {'id': lid, 'document_id': int(d['id']), 'user_id': int(V['id']), 'action': 'PDF yüklədi (robot)', 'note': name, 'created_at': ts})
-                set_meta(c, 'rev', meta(c, 'rev') + 1)
+                attach_pol(c); set_meta(c, 'rev', meta(c, 'rev') + 1)
             return ok({'ok': True, 'doc': int(d['id']), 'dqn': d.get('dqn')})
 
         if a == 'nid':
@@ -220,7 +290,7 @@ def api():
 
         if a == 'sync':
             with eng.begin() as c:
-                sync(c, inp)
+                sync(c, inp); attach_pol(c)
             with eng.connect() as c:
                 return ok(state_for(c, me(c)))
     except Fail as e:
@@ -276,7 +346,11 @@ def sync(c, inp):
                 if r.get('status') not in (old.get('status'), 'yeni'): r['status'] = old.get('status')
                 if (r.get('review_note') or '') not in ('', old.get('review_note') or ''): r['review_note'] = old.get('review_note') or ''
                 r['isb_code'] = old.get('isb_code'); r['reviewed_by'] = old.get('reviewed_by')
-                for k in ('pdf_file', 'pdf_at'): r[k] = old.get(k)  # PDF-i yalnız qurucu yükləyir
+                for k in ('pdf_file', 'pdf_at', 'pol', 'pol_f', 'comm'): r[k] = old.get(k)  # PDF-i yalnız qurucu yükləyir
+            else:  # qurucunun köhnə nüsxəsi serverin oxuduğu PDF məlumatını silməsin
+                for k in ('pol', 'pol_f'):
+                    if k in old and k not in r: r[k] = old[k]
+                if 'comm' in old and 'comm' not in r and r.get('pdf_file') == old.get('pdf_file'): r['comm'] = old['comm']
         docs[id_] = r; put(c, 'docs', r)
     # --- fayllar ---
     for r in ch.get('files') or []:
