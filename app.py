@@ -363,6 +363,9 @@ def sync(c, inp):
         id_ = i(r.get('id'))
         if id_ <= 0 or (id_ in log and not isF(V)) or not own(docs.get(i(r.get('document_id')))): continue
         if not isF(V): r['user_id'] = vid
+        if id_ not in log:  # eyni sənədə eyni yazı təkrar düşməsin (robot bir neçə tabdan göndərəndə)
+            did = i(r.get('document_id'))
+            if any(i(l.get('document_id')) == did and l.get('action') == r.get('action') and (l.get('note') or '') == (r.get('note') or '') for l in log.values()): continue
         log[id_] = r; put(c, 'log', r)
     # --- kampaniyalar (yalnız qurucu yazır/silir) ---
     camps = rows(c, 'camp')
