@@ -173,6 +173,18 @@ def api():
                 put(c, 'media', {'id': int(n), 'name': str(inp.get('name') or '')[:120], 'data': data})
             return ok({'ok': True, 'id': int(n), 'url': f'/media/{int(n)}'})
 
+        if a == 'pdfarm':  # robot: "Çıxarış" hansı sətirdə basıldı (Endirilənlər proqramı üçün)
+            with eng.begin() as c:
+                if not isF(me(c)): return err('Yalnız robot', 403)
+                put(c, 'arm', {'id': 1, 'dqn': str(inp.get('dqn') or ''), 'pat': str(inp.get('pat') or ''), 't': time.time()})
+            return ok({'ok': True})
+        if a == 'pdfpending':  # Endirilənlər proqramı: PDF gözləyən sənədlər + son "Çıxarış" sətri
+            with eng.begin() as c:
+                if not isF(me(c)): return err('Yalnız robot', 403)
+                arm = rows_one(c, 'arm', 1) or {}
+                pend = [{'id': d['id'], 'dqn': d.get('dqn'), 'pat': str(d.get('isb_code') or '') + ' ' + str(d.get('review_note') or '')[:200]}
+                        for d in rows(c, 'docs').values() if d.get('status') == 'tesdiq' and d.get('pdf_req') and not d.get('pdf_file')]
+            return ok({'ok': True, 'pending': pend, 'arm': arm if time.time() - float(arm.get('t') or 0) < 300 else None})
         if a == 'pdf':  # Robot İSB-dən "Çıxarış" PDF-ini tutub göndərir → PDF istənilən sənədə bağlanır
             with eng.begin() as c:
                 V = me(c)
