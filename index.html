@@ -477,7 +477,7 @@ function pdfCtl(u, d){
   if (d.status !== 'tesdiq') return '';
   const b = (id, txt, bg) => `<button type="button" id="${id}" style="position:absolute;right:0;top:50%;transform:translateY(-50%);border:0;border-radius:10px;padding:8px 14px;font-size:14px;font-weight:700;cursor:pointer;color:#fff;background:${bg}">${txt}</button>`;
   const pf = pdfOf(d), css = '<style>@media(max-width:700px){#pdfUp,#pdfGet,#pdfAsk,#pdfWait{position:static!important;transform:none!important;display:block;margin-top:8px}}</style>';
-  if (isF(u)) return css + b('pdfUp', pf ? '📄 PDF dəyiş' : d.pdf_req ? '📄 PDF yüklə — istənilir!' : '📄 PDF yüklə', pf ? '#64748b' : d.pdf_req ? '#dc2626' : '#1d4ed8') + '<input type="file" id="pdfIn" accept="application/pdf,.pdf" hidden>';
+  if (isF(u)) return css + b('pdfUp', pf ? '📄 PDF dəyiş' : d.pdf_req ? '📄 PDF yüklə — istənilir!' : '📄 PDF yüklə', pf ? '#64748b' : d.pdf_req ? '#dc2626' : '#1d4ed8') + '<input type="file" id="pdfIn" accept="application/pdf,.pdf" style="display:none">';
   if (pf) return css + b('pdfGet', '📄 PDF endir', '#16a34a');
   if (d.pdf_req) return css + b('pdfWait', '⏳ PDF istənildi', '#94a3b8');
   return css + b('pdfAsk', '📄 PDF istə', '#1d4ed8');
@@ -516,7 +516,7 @@ function pPdf(u){
   shell(u, 'pdf', `<h1>📄 PDF-lər <small class="muted">(${list.length})</small></h1>
     <p class="muted">${isF(u) ? 'PDF istənilən təsdiqlənmiş sənədlər. PDF-i yükləyin — istəyən şəxsə gedəcək.' : 'İstədiyiniz PDF-lər. Qurucu yükləyəndə burada “PDF endir” çıxır.'}</p>
     <div class="card">${list.length ? `<div class="tbl"><table><tr><th>#</th><th>Sənəd</th><th>İstəyən</th><th>İstənilib</th><th>PDF</th><th></th></tr>${list.map(row).join('')}</table></div>` : '<p class="muted">PDF istəyi yoxdur.</p>'}</div>
-    <input type="file" id="pdfIn" accept="application/pdf,.pdf" hidden>`);
+    <input type="file" id="pdfIn" accept="application/pdf,.pdf" style="display:none">`);
   let tgt = null;
   document.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { tgt = S.docs.find(d => d.id === +b.dataset.up); $('#pdfIn').value = ''; $('#pdfIn').click(); });
   $('#pdfIn').onchange = async ev => { const x = ev.target.files[0], d = tgt; if (!x || !d) return;
@@ -572,6 +572,7 @@ function pDoc(u, id){
         <form class="inline" id="cm"><input name="note" placeholder="Şərh yaz..." required><button class="btn sm">Göndər</button></form></div>
       ${u.role === 'founder' ? '<button class="btn danger sm" id="del">Sənədi sil</button>' : ''}</div></div>`);
   pdfWire(u, d);
+  { const m = $('main'); if (m) m.insertAdjacentHTML('beforeend', polCard(d, u)); }
   document.querySelectorAll('.cpb').forEach(c => c.onclick = () => {
     const v = c.dataset.v, done = () => { document.querySelectorAll('.cpb.ok').forEach(x => { x.classList.remove('ok'); x.textContent = '📋'; }); c.classList.add('ok'); c.textContent = '✓'; };
     (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(done, () => {
@@ -712,6 +713,7 @@ function pProfile(u){
     <h2 style="margin-top:22px">Başlıq şəkli</h2><p class="muted" style="margin:4px 0 8px">Yuxarıdakı tünd zolağın (Agent Şəbəkəsi yazılan yer) arxa fonu.</p>
     <input type="file" id="hdIn" accept="image/*">${u.hdrImg ? ` <button type="button" class="btn" id="hdDel" style="background:#6b7280">Başlıq şəklini sil</button>` : ''}
     <p style="margin:10px 0 4px"><b>Öz şəklin (səhifə fonu):</b></p><input type="file" id="bgIn" accept="image/*">${u.bgImg ? ` <button type="button" class="btn" id="bgDel" style="background:#6b7280">Öz fonu sil</button>` : ''}</div></div>`);
+  { const n = $('.narrow'); if (n) n.insertAdjacentHTML('beforeend', earnCard(u)); }
   document.querySelectorAll('.bgT').forEach(t => t.onclick = () => { u.bg = t.dataset.k; delete u.bgImg; save(); flash('Arxa fon dəyişdi.'); render(); });
   $('#bgIn').onchange = ev => { const file = ev.target.files[0]; if (!file || !/^image\//.test(file.type)) return;
     const img = new Image(), rd = new FileReader();
@@ -750,15 +752,17 @@ function pProfile(u){
 const splitSN = v => { const m = (v || '').match(/^([A-Z]+)(\d+)$/); return m ? [m[1], m[2]] : [v || '', '']; };
 const splitPh = v => { const d = (v || '').replace(/\D/g, ''); return d ? [d.slice(0, 3), d.slice(3)] : ['', '']; };
 function exportXlsx(rows){
-  const head = ['#','DQN','Texpasport','FİN','Şəxsiyyət vəsiqəsi','Doğum tarixi','Prava','Telefon','Sənəd növü','Qeyd','Göndərən','Rolu','Status','Tarix','Rəhbər qeydi','Fayl sayı','Şəxs','VÖEN'];
+  const head = ['#','DQN','Texpasport','FİN','Şəxsiyyət vəsiqəsi','Doğum tarixi','Prava','Telefon','Sənəd növü','Qeyd','Göndərən','Rolu','Status','Tarix','Rəhbər qeydi','Fayl sayı','Şəxs','VÖEN','Şəhadətnamə №','Qüvvəyə minmə','Bitmə','Sığortaçı','Sığortalı (PDF)','Ünvan','Marka','Model','Növü','İstehsal ili','Mühərrik həcmi','Yekun haqq','Komissiya %','Komissiya ₼'];
   const data = rows.map(d => { const s = U(d.user_id); return [d.id, d.dqn || d.title, d.texpasport, d.fin, d.id_card,
     d.birth ? d.birth.split('-').reverse().join('.') : '', d.no_license ? 'YOXDUR' : String(d.license || '').replace(/[\s-]/g, '').toUpperCase(), (([c, n]) => { const t = (String(c || '') + String(n || '')).replace(/\D/g, ''); return t ? (t.startsWith('0') ? t : '0' + t) : ''; })(splitPh(d.customer_phone)), d.doc_type, d.note, s?.name, s ? roleName(s) : '',
-    STATUSES[d.status]?.[0], d.created_at, d.review_note, S.files.filter(f => f.document_id === d.id).length, d.person === 'huq' ? 'Hüquqi' : 'Fiziki', d.voen || '']; });
+    STATUSES[d.status]?.[0], d.created_at, d.review_note, S.files.filter(f => f.document_id === d.id).length, d.person === 'huq' ? 'Hüquqi' : 'Fiziki', d.voen || '',
+    ...((p, cm) => [p.pat || '', p.start || '', p.end || '', p.company || '', p.name || '', p.address || '', p.make || '', p.model || '', p.kind || '', p.year || '', p.cc || '', p.premium || '',
+      cm.base != null ? cm.base : '', cm.base != null && cm.prem ? +(cm.prem * cm.base / 100).toFixed(2) : ''])(d.pol || {}, d.comm || {})]; });
   const x = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
   const col = i => { let s = ''; i++; while (i) { s = String.fromCharCode(65 + (i - 1) % 26) + s; i = Math.floor((i - 1) / 26); } return s; };
   const row = (r, ri, st) => `<row r="${ri}">${r.map((v, ci) => typeof v === 'number'
     ? `<c r="${col(ci)}${ri}"${st}><v>${v}</v></c>` : `<c r="${col(ci)}${ri}" t="inlineStr"${st}><is><t xml:space="preserve">${x(v)}</t></is></c>`).join('')}</row>`;
-  const widths = [6,12,14,11,16,13,13,13,16,30,20,10,13,17,25,9,9,13];
+  const widths = [6,12,14,11,16,13,13,13,16,30,20,10,13,17,25,9,9,13,16,18,18,30,26,30,14,14,10,8,10,10,11,11];
   const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
 <cols>${widths.map((w, i) => `<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols>
@@ -1208,6 +1212,64 @@ function myCutOf(u){
   let t = 0, x = u; while (x && !isF(x)) { t += +(x.cut || 0); x = U(x.parent_id); } return t;
 }
 
+// ---------- PDF (şəhadətnaməsi) → kalkulyator faizi → qazanc ----------
+function polQ(p){
+  const k = nrm(p.kind);
+  const type = /minik/.test(k) ? 'minik' : /y[üu]k/.test(k) ? 'yuk' : /avtobus/.test(k) ? 'avtobus' : /moto/.test(k) ? 'motosikl' : /qo[şs]qu/.test(k) ? 'qosqu' : /traktor|texnika|kran|ekskavator/.test(k) ? 'texnika' : 'minik';
+  const addr = String(p.address || ''), city = addr.split(',')[0].replace(/\s+(ŞƏHƏRİ|ŞƏHƏR|RAYONU|RAYON|QƏSƏBƏSİ)\b.*$/i, '').trim();
+  const region = REGIONS.find(r => nrm(r) === nrm(city)) || REGIONS.find(r => nrm(addr).startsWith(nrm(r))) || 'Bakı';
+  return { person: /bəli|beli|^hə/i.test(p.legal || '') ? 'huq' : 'fiz', type, make: p.make || '', model: p.model || '', cc: +p.cc || 0, kg: +p.kg || 0, seats: +p.seats || 0,
+    region, electric: type === 'minik' && !(+p.cc), premium: +p.premium || 0, year: +p.year || 0, tow: false };
+}
+// Qurucu: PDF oxunmuş sənədlər üçün şirkətə və kalkulyatora görə əsas faizi qeyd edir (bir dəfə)
+function commFill(u){
+  if (!isF(u)) return; let ch = false;
+  for (const d of S.docs) {
+    const p = d.pol; if (!p || !p.premium || d.comm) continue;
+    const q = polQ(p), res = calcAll(q, 0), r = res.find(x => nrm(p.company).includes(nrm(String(x.co).split(' ')[0])));
+    d.comm = { co: r ? r.co : (p.company || ''), st: r ? r.st : 'none', base: r && r.st === 'ok' && r.pct != null ? r.pct : null, prem: q.premium,
+      note: r ? (r.note || '') : 'Bu şirkət kalkulyatorda yoxdur', region: q.region, at: now() };
+    ch = true;
+  }
+  if (ch) save();
+}
+// Qazanc (yalnız HTML versiyası üçün; serverdə S.earn gəlir)
+function earnLocal(V){
+  const cs = x => { let t = 0, y = x; while (y && !isF(y)) { t += +(y.cut || 0); y = U(y.parent_id); } return t; };
+  const pct = (b, x) => b <= 0 ? b : Math.max(0, +(b - cs(x)).toFixed(2));
+  return S.docs.filter(d => d.status === 'tesdiq' && d.comm && d.comm.base != null).map(d => {
+    const o = U(d.user_id), op = (o && o.path) || d.path || ''; if (!isF(V) && !op.startsWith(V.path)) return null;
+    const b = +d.comm.base, pr = +d.comm.prem || 0, pv = pct(b, V);
+    let sh = pv; if (o && o.id !== V.id) { const nx = op.slice(V.path.length).split('/').filter(Boolean)[0]; sh = pv - (nx ? pct(b, U(+nx)) : 0); }
+    return { id: d.id, dqn: d.dqn, owner: o ? o.name : d.from_name || '', own: d.user_id === V.id, at: d.reviewed_at || d.created_at, co: d.comm.co, prem: pr, pct: pv,
+      amt: +(pr * pv / 100).toFixed(2), share: +(pr * sh / 100).toFixed(2), sharePct: +sh.toFixed(2) };
+  }).filter(Boolean);
+}
+const earnList = u => S.earn || earnLocal(u);
+const azn = v => (Math.round((+v || 0) * 100) / 100).toFixed(2) + ' ₼';
+function polCard(d, u){
+  const p = d.pol; if (!p || !Object.keys(p).length) return d.pdf_file && isF(u) ? '<div class="card"><p class="muted">PDF yükləndi, amma məlumat oxunmadı.</p></div>' : '';
+  const er = earnList(u).find(x => x.id === d.id), cm = d.comm || {};
+  const rows = [['Şəhadətnamə №', p.pat], ['Qüvvəyə minmə', p.start], ['Bitmə', p.end], ['Sığortaçı', p.company], ['Sığortalı', p.name], ['FİN', p.fin], ['Ünvan', p.address],
+    ['Marka / Model', `${p.make || ''} ${p.model || ''}`], ['Növü', p.kind], ['İstehsal ili', p.year || ''], ['Mühərrik həcmi', p.cc ? p.cc + ' sm³' : ''], ['Maks. kütlə', p.kg ? p.kg + ' kq' : ''], ['Yekun sığorta haqqı', p.premium ? azn(p.premium) : '']];
+  const kom = er ? `<b style="font-size:18px;color:${er.pct < 0 ? '#dc2626' : '#16a34a'}">${er.pct}% · ${azn(er.amt)}</b>${!er.own && !isF(u) ? '' : ''}${er.share !== er.amt ? `<br><small class="muted">Sizin payınız: ${er.sharePct}% · <b>${azn(er.share)}</b></small>` : ''}`
+    : cm.st && cm.st !== 'ok' ? `<span style="color:#b45309">${cm.st === 'ban' ? '❌ Qadağa' : '⏳'} ${e(cm.note || '')}</span>` : d.status === 'tesdiq' ? '<span class="muted">hesablanır…</span>' : '';
+  return `<div class="card"><h2 style="margin-top:0">🧾 Şəhadətnamə (PDF-dən)</h2>${kom ? `<p style="margin:4px 0 12px">Komissiya: ${kom}</p>` : ''}
+    <table>${rows.filter(r => r[1]).map(([k, v]) => `<tr><td class="muted" style="width:200px">${k}</td><td>${e(v)}</td></tr>`).join('')}</table></div>`;
+}
+function earnCard(u){
+  const L = earnList(u); if (!L.length && !isF(u)) return `<div class="card"><h2 style="margin-top:0">💰 Qazancım</h2><p class="muted">Hələ PDF-i yüklənmiş təsdiqlənmiş sənəd yoxdur.</p></div>`;
+  const mon = new Date().toISOString().slice(0, 7), sum = a => a.reduce((s, x) => s + (+x.share || 0), 0);
+  const th = L.filter(x => String(x.at || '').slice(0, 7) === mon);
+  return `<div class="card"><h2 style="margin-top:0">💰 Qazancım</h2>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin:6px 0 14px">
+      <div style="flex:1;min-width:140px;background:#ecfdf5;border-radius:12px;padding:12px"><small class="muted">Bu ay</small><br><b style="font-size:22px;color:#15803d">${azn(sum(th))}</b><br><small class="muted">${th.length} sənəd</small></div>
+      <div style="flex:1;min-width:140px;background:#eff6ff;border-radius:12px;padding:12px"><small class="muted">Ümumi</small><br><b style="font-size:22px;color:#1d4ed8">${azn(sum(L))}</b><br><small class="muted">${L.length} sənəd</small></div></div>
+    <div class="tbl" style="max-height:420px;overflow:auto"><table style="font-size:13px"><tr><th>Tarix</th><th>DQN</th><th>Kim</th><th>Faiz</th><th>Payım</th></tr>
+    ${L.sort((a, b) => String(b.at).localeCompare(String(a.at))).map(x => `<tr><td><small>${e(String(x.at || '').slice(0, 10).split('-').reverse().join('.'))}</small></td><td><a href="#doc/${x.id}" title="${e(x.co || '')} · haqq ${azn(x.prem)}">${e(x.dqn || '')}</a><br><small class="muted">${e(String(x.co || '').split(' ')[0])} · ${azn(x.prem)}</small></td>
+      <td>${x.own ? '<b>özüm</b>' : e(x.owner)}</td><td>${x.own ? x.pct : x.sharePct}%</td><td><b style="color:${x.share < 0 ? '#dc2626' : '#15803d'}">${azn(x.share)}</b></td></tr>`).join('')}</table></div></div>`;
+}
+
 function pCalc(u){
   const cars = S.cars || [], extraMakes = {};
   cars.forEach(k => { (extraMakes[k.make] = extraMakes[k.make] || []).push(k.model); });
@@ -1297,6 +1359,7 @@ function render(){
   const [path, q] = location.hash.slice(1).split('?'), qs = new URLSearchParams(q || ''), [page, arg] = (path || 'home').split('/');
   applyBg(null);
   if (!SRV.hasUsers && !S.users.length) return pSetup();
+  try { const cu = me && me(); if (cu) commFill(cu); } catch (e) {}
   if (page === 'logout') { watchSet(0); xhr('POST', 'a=logout'); S = setState({ hasUsers:true, state:blank() }); return go('#login'); }
   const u = me();
   if (!u) return pLogin();
