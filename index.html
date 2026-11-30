@@ -444,6 +444,7 @@ function pNew(u, qs){
       if (x.size > MAX_MB*1048576) return err(`“${x.name}” ${MAX_MB} MB-dan böyükdür.`);
     }
     const up = k => String(f.get(k) || '').trim().toUpperCase().replace(/\s+/g, '');
+    if (!COMPANIES.includes(String(f.get('doc_type') || '').trim())) { alert('Şirkəti seçin: Atəşgah Sığorta və ya Sənaye Sığorta.'); ev.target.doc_type.focus(); return; }
     const huq = f.get('psn') === 'huq';
     const P = huq ? { person:'huq', voen:up('voen'), fin:'', birth:'', id_card:'', license:'', no_license:false }
                   : { person:'fiz', voen:'', fin:up('fin'), birth:f.get('birth'), id_card:f.get('id_ser') + up('id_no'), license:f.get('no_dl') ? '' : up('dl_ser') + up('dl_no'), no_license:!!f.get('no_dl') };
