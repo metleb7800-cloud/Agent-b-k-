@@ -243,6 +243,22 @@ def api():
                 put(c, 'media', {'id': int(n), 'name': str(inp.get('name') or '')[:120], 'data': data})
             return ok({'ok': True, 'id': int(n), 'url': f'/media/{int(n)}'})
 
+        if a == 'pdferr':  # robot: İSB PDF verməyəndə (məs. "Ödəniş edilməmiş müqavilə çap edilə bilməz") — agentə xəbər
+            with eng.begin() as c:
+                V = me(c)
+                if not isF(V): return err('Yalnız robot', 403)
+                N = lambda x: re.sub(r'[^A-Z0-9]', '', U(x)); dqn = N(inp.get('dqn')); msg = str(inp.get('msg') or '')[:300]
+                docs = rows(c, 'docs')
+                cand = [d for d in docs.values() if d.get('status') == 'tesdiq' and d.get('pdf_req') and not d.get('pdf_file') and N(d.get('dqn')) == dqn]
+                if not cand or not msg: return ok({'ok': False})
+                d = dict(sorted(cand, key=lambda x: str(x.get('pdf_req') or ''))[-1])
+                if d.get('pdf_err') == msg: return ok({'ok': True, 'same': True})
+                ts = time.strftime('%Y-%m-%d %H:%M', time.gmtime(time.time() + 4 * 3600))
+                d.update(pdf_err=msg, pdf_err_at=ts); put(c, 'docs', d)
+                lid = int(c.execute(text('INSERT INTO an_meta (k, v) VALUES (:k, 1) ON CONFLICT (k) DO UPDATE SET v=an_meta.v+1 RETURNING v'), {'k': 'seq_l'}).scalar())
+                put(c, 'log', {'id': lid, 'document_id': int(d['id']), 'user_id': int(V['id']), 'action': 'PDF alınmadı', 'note': msg, 'created_at': ts})
+                set_meta(c, 'rev', meta(c, 'rev') + 1)
+            return ok({'ok': True, 'doc': int(d['id'])})
         if a == 'pdfarm':  # robot: "Çıxarış" hansı sətirdə basıldı (Endirilənlər proqramı üçün)
             with eng.begin() as c:
                 if not isF(me(c)): return err('Yalnız robot', 403)
@@ -347,6 +363,7 @@ def sync(c, inp):
                 if (r.get('review_note') or '') not in ('', old.get('review_note') or ''): r['review_note'] = old.get('review_note') or ''
                 r['isb_code'] = old.get('isb_code'); r['reviewed_by'] = old.get('reviewed_by')
                 for k in ('pdf_file', 'pdf_at', 'pol', 'pol_f', 'comm'): r[k] = old.get(k)  # PDF-i yalnız qurucu yükləyir
+                r['pdf_err'] = '' if r.get('pdf_req') != old.get('pdf_req') else old.get('pdf_err', '')  # yeni PDF istəyi köhnə xətanı silir
             else:  # qurucunun köhnə nüsxəsi serverin oxuduğu PDF məlumatını silməsin
                 for k in ('pol', 'pol_f'):
                     if k in old and k not in r: r[k] = old[k]
@@ -365,7 +382,7 @@ def sync(c, inp):
         if not isF(V): r['user_id'] = vid
         if id_ not in log:  # eyni sənədə eyni yazı təkrar düşməsin (robot bir neçə tabdan göndərəndə)
             did = i(r.get('document_id'))
-            if any(i(l.get('document_id')) == did and l.get('action') == r.get('action') and (l.get('note') or '') == (r.get('note') or '') for l in log.values()): continue
+            if str(r.get('action') or '').startswith('Robot') and any(i(l.get('document_id')) == did and l.get('action') == r.get('action') and (l.get('note') or '') == (r.get('note') or '') for l in log.values()): continue
         log[id_] = r; put(c, 'log', r)
     # --- kampaniyalar (yalnız qurucu yazır/silir) ---
     camps = rows(c, 'camp')
