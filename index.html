@@ -135,9 +135,9 @@ wakeTick(async () => {
     if (diff()) { cacheForRobot(r.state || {}); return; } // saxlanmamış dəyişiklik var — yalnız robot üçün yaddaşı yenilə
     S = setState(r);
     const ae = document.activeElement, page = (location.hash.slice(1).split('?')[0] || 'home').split('/')[0];
-    try { campNotify(); pdfFab(page); } catch(e){}
+    try { campNotify(); pdfFab(page); ntfCheck(me()); } catch(e){}
     const busy = (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) || document.querySelector('dialog[open]');
-    if (!busy && ['home','docs','done','doc','team','kamp','pdf'].includes(page)) { const y = scrollY; render(); scrollTo(0, y); }
+    if (!busy && ['home','docs','done','doc','team','kamp','pdf','ntf'].includes(page)) { const y = scrollY; render(); scrollTo(0, y); }
   } catch(e){}
 }, 2000);
 function newCode(){ let c; do { c = String(100000 + Math.floor(Math.random()*900000)); } while (S.users.some(u => u.code === c)); return c; }
@@ -201,10 +201,10 @@ function shell(u, page, body){
   const a = (p, t) => `<a href="#${p}" class="${page===p?'on':''}">${t}</a>`;
   applyBg(u);
   app().innerHTML = `<header class="top"${u.hdrImg ? ` style="background:linear-gradient(90deg,#0f172abb,#0f172a66 40%,#0f172acc),url(${u.hdrImg}) center/cover no-repeat;text-shadow:0 1px 3px #000"` : ''}><a class="brand" href="#home">Agent Şəbəkəsi</a>
-    <nav>${a('home','Panel')}${a('docs','Sənədlər'+(n?` <b class="dot">${n}</b>`:''))}${a('new','+ Sənəd göndər')}${a('team','Komanda')}${a('done','🛡 İcbari Sığorta')}${a('pdf','📄 PDF-lər'+(pdfN(u)?` <b class="dot">${pdfN(u)}</b>`:''))}${a('calc','🧮 Kalkulyator')}${a('kamp','📢 Kampaniyalar'+(kampUnseen()?` <b class="dot">${kampUnseen()}</b>`:''))}</nav>
+    <nav>${a('home','Panel')}${a('docs','Sənədlər'+(n?` <b class="dot">${n}</b>`:''))}${a('new','+ Sənəd göndər')}${a('team','Komanda')}${a('done','🛡 İcbari Sığorta')}${a('pdf','📄 PDF-lər'+(pdfN(u)?` <b class="dot">${pdfN(u)}</b>`:''))}${a('calc','🧮 Kalkulyator')}${a('kamp','📢 Kampaniyalar'+(kampUnseen()?` <b class="dot">${kampUnseen()}</b>`:''))}${a('ntf','🔔 Bildirişlər'+(ntfUnread(u)?` <b class="dot">${ntfUnread(u)}</b>`:''))}</nav>
     <div class="who" style="position:relative">${true ? `<img src="${avOf(u)}" alt="" style="position:absolute;right:100%;top:50%;transform:translateY(-50%);margin-right:8px;width:30px;height:30px;border-radius:50%;object-fit:cover;border:2px solid #fff;cursor:pointer" data-umenu>` : ''}<span data-umenu style="cursor:pointer" title="Qazanc · Profil · Çıxış">${e(u.name)} <small>${roleName(u)}</small></span> <a href="#profile">Profil</a> · <a href="#logout">Çıxış</a></div></header>
     <main>${f ? `<div class="flash ${f[1]}">${e(f[0])}</div>` : ''}${body}</main>`;
-  drawWatch(page); campNotify(); pdfFab(page); umenuWire(u);
+  drawWatch(page); campNotify(); pdfFab(page); umenuWire(u); ntfCheck(u);
 }
 // ---------- Göndərilən sənədin İSB gedişatı (ekranın üstündə ayrıca pəncərə — düymələr yerindən oynamır) ----------
 const watchGet = () => +(sessionStorage.getItem('agentnet_watch') || 0);
@@ -226,7 +226,7 @@ function isbTable(rows){
     .isbt td{padding:12px 10px;border-bottom:1px solid #e9edf1;color:#374151}.isbt tr.r:hover td{background:#f8fafc;cursor:pointer}.isbt tr.rd td{background:#fff7f7}
     .isbt .op{color:#1f2937;font-size:17px;text-decoration:none}.isbt .mn{background:#2c3e50;color:#fff;border-radius:3px;padding:5px 10px;font-size:12px}</style>
   <div class="tbl" style="overflow-x:auto"><table class="isbt"><tr>${th.map(h => `<th>${h}</th>`).join('')}</tr>${rows.map((d, i) => { const p = d.status === 'tesdiq' ? isbFull(d) : {};
-    const st = d.status === 'redd' ? `<span style="color:#dc2626" title="${e(d.review_note || '')}">Rədd edildi</span>` : e(p.st || 'Təsdiqləndi');
+    const st = d.status === 'redd' ? `<span style="color:#dc2626" title="${e(d.review_note || '')}">Rədd edildi</span>` : e(d.pdf_file || d.paid ? 'Qüvvədədir' : (p.st || 'Təsdiqləndi'));
     return `<tr class="r${d.status === 'redd' ? ' rd' : ''}" onclick="location.hash='doc/${d.id}'"><td><a class="op" href="#doc/${d.id}" title="Aç">⧉</a></td><td><b>${i + 1}</b></td>
       <td>${e(p.pat || '—')}</td><td>${e(p.dt || d.created_at || '')}</td><td>${st}</td><td>${e(d.dqn || '')}</td><td>${e(p.nv || d.texpasport || '')}</td>
       <td>${e(p.pay || '')}</td><td>${e(p.sum || '')}</td><td>${e(p.idn || (d.person === 'huq' ? d.voen : d.fin) || '')}</td><td>${e(p.name || '')}</td><td>${e(p.start || '')}</td>
@@ -274,7 +274,7 @@ function isbLine(d){
   const t = String(d.review_note).split(/\t|\n| {2,}/).map(x => x.trim()).filter(Boolean);
   const pat = t.find(x => /^[A-Z]{2,5}\d{6,}$/.test(x)); if (!pat) return '';
   const dt = t.find(x => /^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}/.test(x)) || '';
-  const st = t.find(x => /gözləyir|ödənil|edildi|qüvvə/i.test(x)) || '';
+  const st = d.pdf_file || d.paid ? 'Qüvvədədir' : (t.find(x => /gözləyir|ödənil|edildi|qüvvə/i.test(x)) || '');
   const dqn = t.find(x => x.toUpperCase().replace(/[-\s]/g, '') === String(d.dqn || '').toUpperCase()) || d.dqn || '';
   const pay = t.find(x => /^\d{10,14}$/.test(x)) || '';
   const sum = t.find(x => /^\d+\.\d{2}$/.test(x)) || '';
@@ -478,20 +478,40 @@ function pNew(u, qs){
 // ---------- PDF: təsdiqlənmiş sənəd üçün agent qurucudan PDF istəyir, qurucu yükləyir ----------
 const PDF_MB = 4;
 const pdfOf = d => d.pdf_file ? S.files.find(f => f.id === d.pdf_file) : null;
+const ageMin = t => { const x = Date.parse(String(t || '').replace(' ', 'T')); return isNaN(x) ? 0 : (Date.now() - x) / 60000; };
 function pdfCtl(u, d){
+  const inner = pdfBtn(u, d); if (d.status !== 'tesdiq' || !inner) return inner;
+  const paid = (d.user_id === u.id || isF(u)) && !d.paid && !d.pdf_file
+    ? `<button type="button" id="paidBtn" title="Müştəri ödədi — sistem PDF-i özü götürəcək" style="border:0;border-radius:10px;padding:8px 14px;font-size:14px;font-weight:700;cursor:pointer;color:#fff;background:#0f766e">💳 Ödənildi</button>`
+    : d.paid || d.pdf_file ? '<span style="border-radius:10px;padding:8px 12px;font-size:13px;font-weight:700;color:#0f766e;background:#ccfbf1">✓ Qüvvədədir</span>' : '';
+  return `<span id="pdfBox" style="position:absolute;right:0;top:50%;transform:translateY(-50%);display:flex;gap:8px;align-items:center"><style>#pdfBox>button,#pdfBox>span{position:static!important;transform:none!important}@media(max-width:700px){#pdfBox{position:static!important;transform:none!important;flex-wrap:wrap;margin-top:8px}}</style>${paid}${inner.replace(/<style>[\s\S]*?<\/style>/, '')}</span>`;
+}
+function pdfBtn(u, d){
+  if (['yeni', 'baxilir'].includes(d.status) && (isF(u) || d.user_id === u.id) && ageMin(d.retry_at || d.created_at) >= 5)
+    return `<button type="button" id="reVur" title="Robot cavab verməyibsə yenidən vurulsun" style="position:absolute;right:0;top:50%;transform:translateY(-50%);border:0;border-radius:10px;padding:8px 14px;font-size:14px;font-weight:700;cursor:pointer;color:#fff;background:#b45309">🔁 Təkrar vur</button>`;
   if (d.status !== 'tesdiq') return '';
   const b = (id, txt, bg) => `<button type="button" id="${id}" style="position:absolute;right:0;top:50%;transform:translateY(-50%);border:0;border-radius:10px;padding:8px 14px;font-size:14px;font-weight:700;cursor:pointer;color:#fff;background:${bg}">${txt}</button>`;
   const pf = pdfOf(d), css = '<style>@media(max-width:700px){#pdfUp,#pdfGet,#pdfAsk,#pdfWait{position:static!important;transform:none!important;display:block;margin-top:8px}}</style>';
   if (isF(u)) return css + b('pdfUp', pf ? '📄 PDF dəyiş' : d.pdf_req ? '📄 PDF yüklə — istənilir!' : '📄 PDF yüklə', pf ? '#64748b' : d.pdf_req ? '#dc2626' : '#1d4ed8') + '<input type="file" id="pdfIn" accept="application/pdf,.pdf" style="display:none">';
   if (pf) return css + b('pdfGet', '📄 PDF endir', '#16a34a');
+  const late = d.pdf_err || (d.pdf_req && ageMin(d.pdf_req) >= 3);   // 3 dəqiqədə gəlmədi və ya İSB xəta verdi
+  if (late && (d.pdf_tries || 1) >= 2) return css + `<span id="pdfWait" style="position:absolute;right:0;top:50%;transform:translateY(-50%);border-radius:10px;padding:8px 14px;font-size:14px;font-weight:700;color:#fff;background:#dc2626">☎ PDF alınmadı — adminlə əlaqə saxlayın</span>`;
+  if (late) return css + b('pdfAsk', '🔁 PDF-i təkrar istə', d.pdf_err ? '#dc2626' : '#b45309');
   if (d.pdf_req) return css + b('pdfWait', '⏳ PDF istənildi', '#94a3b8');
   return css + b('pdfAsk', '📄 PDF istə', '#1d4ed8');
 }
 function pdfWire(u, d){
+  if ($('#paidBtn')) $('#paidBtn').onclick = () => {
+    if (!confirm('Müştəri ödənişi edib? Sənəd "Qüvvədədir" kimi qeyd olunacaq və PDF sistem tərəfindən avtomatik götürüləcək.')) return;
+    d.paid = now(); d.paid_by = u.id;
+    if (!d.pdf_req && !d.pdf_file) { d.pdf_req = now(); d.pdf_req_by = u.id; d.pdf_auto = 1; d.pdf_err = ''; d.pdf_tries = (d.pdf_tries || 0) + 1; }
+    logAdd(d.id, u.id, 'ödənildi qeyd etdi'); save(); toast('Ödənildi — PDF avtomatik gələcək.'); render(); };
+  if ($('#reVur')) $('#reVur').onclick = () => { if (!confirm('Sənəd yenidən İSB-də vurulsun?\n\nDiqqət: İSB-də artıq vurulubsa, ikinci şəhadətnamə yarana bilər.')) return;
+    d.ver = (d.ver || 0) + 1; d.retry_at = now(); d.status = 'yeni'; logAdd(d.id, u.id, 'təkrar vurulmasını istədi'); save(); toast('Robot sənədi yenidən vuracaq.'); render(); };
   if (d.status !== 'tesdiq') return;
   const pf = pdfOf(d);
   if (pf && !isF(u) && d.user_id === u.id && !d.pdf_seen) { d.pdf_seen = true; save(); }
-  if ($('#pdfAsk')) $('#pdfAsk').onclick = () => { d.pdf_req = now(); d.pdf_req_by = u.id; logAdd(d.id, u.id, 'PDF istədi'); save(); toast('PDF istəyi qurucuya göndərildi.'); render(); };
+  if ($('#pdfAsk')) $('#pdfAsk').onclick = () => { d.pdf_req = now(); d.pdf_req_by = u.id; d.pdf_err = ''; d.pdf_tries = (d.pdf_tries || 0) + 1; logAdd(d.id, u.id, d.pdf_req_prev ? 'PDF-i təkrar istədi' : 'PDF istədi'); d.pdf_req_prev = 1; save(); toast('PDF istəyi qurucuya göndərildi.'); render(); };
   if ($('#pdfGet')) $('#pdfGet').onclick = () => { const l = document.createElement('a'); l.href = pf.data; l.download = pf.name; l.click(); };
   if ($('#pdfUp')) { $('#pdfUp').onclick = () => $('#pdfIn').click();
     $('#pdfIn').onchange = async ev => { const x = ev.target.files[0]; if (!x) return;
@@ -577,7 +597,7 @@ function pDoc(u, id){
         <form class="inline" id="cm"><input name="note" placeholder="Şərh yaz..." required><button class="btn sm">Göndər</button></form></div>
       ${u.role === 'founder' ? '<button class="btn danger sm" id="del">Sənədi sil</button>' : ''}</div></div>`);
   pdfWire(u, d);
-  { const m = $('main'); if (m) m.insertAdjacentHTML('beforeend', polCard(d, u)); }
+  { const m = $('main'); if (m) { if (d.pdf_err && !d.pdf_file) m.insertAdjacentHTML('beforeend', `<div class="card" style="border-left:6px solid #dc2626"><b style="color:#dc2626">⚠ PDF alınmadı</b><p style="margin:6px 0 0">${e(d.pdf_err)}</p><small class="muted">${e(d.pdf_err_at || '')} · İSB-nin cavabı. ${(d.pdf_tries || 1) >= 2 ? '<b style="color:#dc2626">İkinci cəhd də alınmadı — adminlə əlaqə saxlayın.</b>' : 'Problem həll olunanda yuxarıdakı “🔁 PDF-i təkrar istə” düyməsini basın.'}</small></div>`); m.insertAdjacentHTML('beforeend', polCard(d, u)); } }
   document.querySelectorAll('.cpb').forEach(c => c.onclick = () => {
     const v = c.dataset.v, done = () => { document.querySelectorAll('.cpb.ok').forEach(x => { x.classList.remove('ok'); x.textContent = '📋'; }); c.classList.add('ok'); c.textContent = '✓'; };
     (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(done, () => {
@@ -879,6 +899,48 @@ function pKamp(u){
   }
 }
 // Yeni kampaniya bildirişi (bir dəfə): ekranda + telefon/kompüter bildirişi
+// ---------- Bildirişlər: sənəd vuruldu / rədd edildi / PDF göndərildi / PDF alınmadı ... (səs ilə) ----------
+function ntfList(u){
+  const mine = new Set(S.docs.filter(d => isF(u) || d.user_id === u.id).map(d => d.id)), D = id => S.docs.find(d => d.id === id) || {};
+  return S.log.filter(l => mine.has(l.document_id) && l.user_id !== u.id).map(l => {
+    const d = D(l.document_id), a = String(l.action || ''), n = String(l.note || ''), dq = d.dqn || ('#' + l.document_id);
+    let ic = '🔔', tx = `${dq}: ${a}${n ? ' — ' + n.split('\n')[0].slice(0, 120) : ''}`, col = '#1d4ed8';
+    if (/imzalandı|təsdiqlə/i.test(a)) { ic = '✅'; col = '#16a34a'; const c = (n.match(/PAT\d+/) || [])[0]; tx = `${dq} vuruldu${c ? ' — kod ' + c : ''}`; }
+    else if (/geri qaytardı|rədd/i.test(a)) { ic = '❌'; col = '#dc2626'; tx = `${dq} rədd edildi: ${n.split('\n')[0].slice(0, 140)}`; }
+    else if (/PDF yüklədi/.test(a)) { ic = '📄'; col = '#16a34a'; tx = `${dq} — PDF göndərildi`; }
+    else if (/PDF alınmadı/.test(a)) { ic = '⚠️'; col = '#b45309'; tx = `${dq} — PDF alınmadı: ${n.slice(0, 140)}`; }
+    else if (/ödənildi qeyd/.test(a)) { ic = '💳'; col = '#0f766e'; tx = `${dq} — ödənildi (${(U(l.user_id) || {}).name || ''}), PDF avtomatik gələcək`; }
+    else if (/PDF istədi/.test(a)) { ic = '📄'; tx = `${dq} — PDF istəndi (${(U(l.user_id) || {}).name || ''})`; }
+    else if (/göndərdi/.test(a)) { ic = '📥'; tx = `${dq} — yeni sənəd (${(U(l.user_id) || {}).name || ''})`; }
+    return { id: l.id, doc: l.document_id, at: l.created_at, ic, tx, col };
+  }).sort((a, b) => b.id - a.id);
+}
+const ntfKey = u => 'agentnet_ntf_seen_' + u.id;
+const ntfSeen = u => { try { return +localStorage.getItem(ntfKey(u)) || 0; } catch (e) { return 0; } };
+const ntfUnread = u => { const s = Math.max(0, ntfSeen(u)); return ntfList(u).filter(x => x.id > s).length; };
+let ntfLastTop = null;
+function ntfBeep(){ try { const A = window.__ntfA || (window.__ntfA = new (window.AudioContext || window.webkitAudioContext)()); [880, 1320].forEach((f, i) => { const o = A.createOscillator(), g = A.createGain();
+  o.frequency.value = f; o.type = 'sine'; g.gain.setValueAtTime(0.0001, A.currentTime + i * .09); g.gain.exponentialRampToValueAtTime(0.25, A.currentTime + i * .09 + .01); g.gain.exponentialRampToValueAtTime(0.0001, A.currentTime + i * .09 + .12);
+  o.connect(g).connect(A.destination); o.start(A.currentTime + i * .09); o.stop(A.currentTime + i * .09 + .14); }); } catch (e) {} }
+function ntfToast(x){ const d = document.createElement('a'); d.href = '#doc/' + x.doc; d.innerHTML = `<b>${x.ic}</b> ${e(x.tx)}`;
+  d.style.cssText = `position:fixed;right:18px;top:${74 + document.querySelectorAll('.ntfT').length * 64}px;z-index:9800;max-width:420px;background:#fff;color:#0f172a;border-left:6px solid ${x.col};padding:12px 16px;border-radius:12px;box-shadow:0 12px 32px #0005;font-weight:600;text-decoration:none;font-size:14px`;
+  d.className = 'ntfT'; document.body.appendChild(d); setTimeout(() => d.remove(), 9000); }
+function ntfCheck(u){
+  if (!u) return; const L = ntfList(u), top = L.length ? L[0].id : 0;
+  if (ntfLastTop == null) { // səhifə açılanda: köhnələri səssiz say (ilk girişdə hamısı oxunmuş sayılır)
+    if (ntfSeen(u) === 0) try { localStorage.setItem(ntfKey(u), String(top || -1)); } catch (e) {}
+    ntfLastTop = Math.max(top, ntfSeen(u)); return; }
+  const fresh = L.filter(x => x.id > ntfLastTop).reverse(); ntfLastTop = Math.max(ntfLastTop, top);
+  if (fresh.length) { ntfBeep(); fresh.slice(-3).forEach(ntfToast);
+    const b = document.querySelector('nav a[href="#ntf"]'); if (b) b.innerHTML = '🔔 Bildirişlər' + (ntfUnread(u) ? ` <b class="dot">${ntfUnread(u)}</b>` : ''); }
+}
+function pNtf(u){
+  const L = ntfList(u), s0 = ntfSeen(u);
+  shell(u, 'ntf', `<h1>🔔 Bildirişlər</h1><div class="card">${L.length ? L.slice(0, 200).map(x => `<a href="#doc/${x.doc}" style="display:flex;gap:12px;align-items:flex-start;padding:12px 6px;border-bottom:1px solid #eef2f7;text-decoration:none;color:inherit;${x.id > s0 ? 'background:#f0f9ff;' : ''}">
+    <span style="font-size:20px">${x.ic}</span><span style="flex:1"><b style="color:${x.col}">${e(x.tx)}</b><br><small class="muted">${e(x.at || '')}</small></span></a>`).join('') : '<p class="muted">Bildiriş yoxdur.</p>'}</div>`);
+  try { localStorage.setItem(ntfKey(u), String(L.length ? L[0].id : 0)); } catch (e) {}
+}
+
 function campNotify(){
   const u = me(); if (!u) return;
   const list = kampList(), key = 'agentnet_kamp_ntf_' + u.id;
@@ -1393,7 +1455,7 @@ function render(){
   const u = me();
   if (!u) return pLogin();
   window.scrollTo(0, 0);
-  ({ home:pHome, docs:pDocs, done:(u, q) => pDocs(u, q, true), calc:pCalc, kamp:pKamp, pdf:pPdf, wait:(u, q) => pDocs(u, q, 'wait'), new:pNew, doc:pDoc, team:pTeam, profile:pProfile }[page] || pHome)(u, page === 'doc' ? arg : qs);
+  ({ home:pHome, docs:pDocs, done:(u, q) => pDocs(u, q, true), calc:pCalc, kamp:pKamp, pdf:pPdf, ntf:pNtf, wait:(u, q) => pDocs(u, q, 'wait'), new:pNew, doc:pDoc, team:pTeam, profile:pProfile }[page] || pHome)(u, page === 'doc' ? arg : qs);
 }
 // Bir dəfəlik: qurucunun girişi Kod ADMIN / Parol 123
 (async () => {
