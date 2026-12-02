@@ -137,7 +137,7 @@ wakeTick(async () => {
     const ae = document.activeElement, page = (location.hash.slice(1).split('?')[0] || 'home').split('/')[0];
     try { campNotify(); pdfFab(page); ntfCheck(me()); } catch(e){}
     const busy = (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) || document.querySelector('dialog[open]');
-    if (!busy && ['home','docs','done','doc','team','kamp','pdf','ntf'].includes(page)) { const y = scrollY; render(); scrollTo(0, y); }
+    if (!busy && ['home','docs','done','doc','team','kamp','pdf','ntf','qiymet'].includes(page)) { const y = scrollY; render(); scrollTo(0, y); }
   } catch(e){}
 }, 2000);
 function newCode(){ let c; do { c = String(100000 + Math.floor(Math.random()*900000)); } while (S.users.some(u => u.code === c)); return c; }
@@ -399,7 +399,7 @@ function pDocs(u, qs, done = false){
 function pNew(u, qs){
   const ed = qs && qs.get && qs.get('edit') ? S.docs.find(x => x.id === +qs.get('edit') && x.user_id === u.id) : null;
   const types = [...new Set(['İcbari sığorta','Könüllü sığorta','KASKO','Əmlak sığortası','Müqavilə','Ərizə', ...S.docs.map(d=>d.doc_type).filter(Boolean)])];
-  shell(u, 'new', `<h1>${ed ? '✏ Düzəlt və yenidən göndər — #' + ed.id : 'Sənəd göndər'}</h1>${ed && ed.review_note ? `<div class="flash err">Səbəb: ${e(ed.review_note)}</div>` : ''}<p class="muted">${isF(u) ? 'Sənəd sizin siyahınıza əlavə olunacaq.' : 'Göndərdiyiniz sənəd birbaşa qurucuya düşür.'}</p><div id="err"></div>
+  shell(u, 'new', `<h1 style="position:relative">${ed ? '✏ Düzəlt və yenidən göndər — #' + ed.id : 'Sənəd göndər'}${!ed && typeof xhr === 'function' ? `<button type="button" id="qBtn" style="position:absolute;right:0;top:50%;transform:translateY(-50%);border:0;border-radius:10px;padding:9px 16px;font-size:15px;font-weight:700;cursor:pointer;color:#fff;background:#7c3aed">🔎 Qiymət yoxla</button>` : ''}</h1>${ed && ed.review_note ? `<div class="flash err">Səbəb: ${e(ed.review_note)}</div>` : ''}<p class="muted">${isF(u) ? 'Sənəd sizin siyahınıza əlavə olunacaq.' : 'Göndərdiyiniz sənəd birbaşa qurucuya düşür.'}</p><div id="err"></div>
     <form class="card form" id="f">
       <div class="row"><label>DQN *<input name="dqn" required class="up" placeholder="99NR324" pattern="\\d{2}-?[A-Za-z]{2}-?\\d{3}" title="Format: 99NR324"></label>
         <label>Texpasportun seriyası *<input name="texpasport" required class="up" placeholder="AB123456" pattern="[A-Za-z]{2}\\s?\\d{6}" title="2 hərf + 6 rəqəm, məs. AB123456"></label></div>
@@ -435,6 +435,7 @@ function pNew(u, qs){
   $('#noDlBox').onclick = ev => { ev.stopPropagation(); if (ev.target !== noDl) { ev.preventDefault(); noDl.checked = !noDl.checked; } setTimeout(dlSync, 0); }; // kvadrata da, yazıya da basanda seçilir
   if (ed && ed.no_license) { noDl.checked = true; } dlSync();
   document.querySelectorAll('[data-psn]').forEach(b => b.onclick = () => psnSet(b.dataset.psn));
+  if ($('#qBtn')) $('#qBtn').onclick = () => quoteSend(u);
   if (ed && ed.person === 'huq') $('#f').voen.value = ed.voen || '';
   psnSet(ed && ed.person === 'huq' ? 'huq' : 'fiz');
   $('#f').onsubmit = async ev => { ev.preventDefault();
@@ -1347,6 +1348,7 @@ function umenuWire(u){
     const r = el.closest('.who').getBoundingClientRect(), box = document.createElement('div'); box.id = 'umenu';
     box.style.cssText = `position:fixed;top:${Math.round(r.bottom + 8)}px;right:${Math.max(8, Math.round(innerWidth - r.right))}px;z-index:9500;width:340px;max-width:calc(100vw - 16px);background:#fff;color:#0f172a;border-radius:14px;box-shadow:0 18px 50px #0006;padding:14px;font-size:14px`;
     box.innerHTML = earnMini(u) + `<div style="border-top:1px solid #e5e7eb;margin-top:10px;padding-top:8px;display:flex;flex-direction:column">
+      <a href="#qiymet" style="padding:9px 6px;border-radius:8px;color:#0f172a;text-decoration:none;font-weight:600">🔎 Qiymət yoxlamaları</a>
       <a href="#ntf" style="padding:9px 6px;border-radius:8px;color:#0f172a;text-decoration:none;font-weight:600">🔔 Bildirişlər${ntfUnread(u) ? ` (${ntfUnread(u)})` : ''}</a>
       <a href="#profile" style="padding:9px 6px;border-radius:8px;color:#0f172a;text-decoration:none;font-weight:600">👤 Profil</a>
       <a href="#logout" style="padding:9px 6px;border-radius:8px;color:#dc2626;text-decoration:none;font-weight:600">🚪 Çıxış</a></div>`;
@@ -1376,6 +1378,43 @@ function earnCard(u){
     <div class="tbl" style="max-height:420px;overflow:auto"><table style="font-size:13px"><tr><th>Tarix</th><th>DQN</th><th>Kim</th><th>Faiz</th><th>Payım</th></tr>
     ${L.sort((a, b) => String(b.at).localeCompare(String(a.at))).map(x => `<tr><td><small>${e(String(x.at || '').slice(0, 10).split('-').reverse().join('.'))}</small></td><td><a href="#doc/${x.id}" title="${e(x.co || '')} · haqq ${azn(x.prem)}">${e(x.dqn || '')}</a><br><small class="muted">${e(String(x.co || '').split(' ')[0])} · ${azn(x.prem)}</small></td>
       <td>${x.own ? '<b>özüm</b>' : e(x.owner)}</td><td>${x.own ? x.pct : x.sharePct}%</td><td><b style="color:${x.share < 0 ? '#dc2626' : '#15803d'}">${azn(x.share)}</b></td></tr>`).join('')}</table></div></div>`;
+}
+
+// ---------- 🔎 Qiymət yoxla: robot İSB-də imzaya qədər doldurur, qiyməti və maşın məlumatını qaytarır ----------
+function quoteSend(u){
+  const F = $('#f'); if (typeof xhr !== 'function') return alert('Qiymət yoxlama yalnız server versiyasında işləyir.');
+  const co = F.doc_type, rq = co.required; co.required = false; const valid = F.reportValidity(); co.required = rq; // qiymət yoxlamada şirkət lazım deyil
+  if (!valid) return;
+  const f = new FormData(F), up = k => String(f.get(k) || '').trim().toUpperCase().replace(/\s+/g, '');
+  const huq = f.get('psn') === 'huq';
+  const P = huq ? { person:'huq', voen:up('voen') } : { person:'fiz', fin:up('fin'), birth:f.get('birth'), id_card:f.get('id_ser') + up('id_no'), license:f.get('no_dl') ? '' : up('dl_ser') + up('dl_no'), no_license:!!f.get('no_dl') };
+  const r = xhr('POST', 'a=quoteadd', { dqn: up('dqn').replace(/-/g, ''), texpasport: up('texpasport'), ...P, customer_phone: `${f.get('op')} ${up('phone_no')}` });
+  if (!r || !r.ok) return alert((r && (r.err || r.error)) || 'Göndərilmədi');
+  toast('Qiymət sorğusu göndərildi — robot yoxlayır…'); location.hash = '#qiymet';
+}
+function quoteQ(q){ // İSB-dən gələn məlumatı kalkulyatora çevir
+  const I = q.info || [], g = rx => { const x = I.find(([k]) => rx.test(String(k))); return x ? String(x[1]) : ''; }, num = v => +String(v || '').replace(',', '.').replace(/[^\d.]/g, '') || 0;
+  const kind = nrm(g(/növ|tip|kateqoriya/i)), type = /y[üu]k/.test(kind) ? 'yuk' : /avtobus/.test(kind) ? 'avtobus' : /moto/.test(kind) ? 'motosikl' : /qo[şs]qu/.test(kind) ? 'qosqu' : 'minik';
+  return { person: q.person === 'huq' ? 'huq' : 'fiz', type, make: g(/marka/i), model: g(/model/i), cc: num(g(/həcm|hecm/i)), kg: num(g(/kütlə|kutle|yükgötürmə/i)), seats: num(g(/oturacaq|yer sayı/i)),
+    region: 'Bakı', electric: false, premium: +q.premium || 0, year: num(g(/buraxılış|istehsal|il\b/i)), tow: false };
+}
+function pQuote(u){
+  const L = (S.quotes || []).filter(q => isF(u) || q.user_id === u.id), cut = isF(u) ? 0 : +(S.myCut || 0);
+  const card = q => {
+    const head = `<b>${e(q.dqn || '')}</b> <small class="muted">${e(q.texpasport || '')} · ${e(q.created_at || '')}${isF(u) ? ' · ' + e((U(q.user_id) || {}).name || '') : ''}</small>`;
+    if (q.status === 'yeni' || q.status === 'isleyir') return `<div class="card">${head}<p style="margin:8px 0 0;color:#1d4ed8">⏳ ${q.status === 'isleyir' ? 'Robot İSB-də yoxlayır…' : 'Növbədədir…'}</p></div>`;
+    if (q.status === 'xeta') return `<div class="card" style="border-left:6px solid #dc2626">${head}<p style="margin:8px 0 0;color:#dc2626">⚠ ${e(q.err || 'Alınmadı')}</p></div>`;
+    const qq = quoteQ(q), res = qq.premium ? calcAll(qq, cut) : [];
+    return `<div class="card" style="border-left:6px solid #16a34a">${head}
+      <p style="margin:10px 0;font-size:22px">Sığorta haqqı: <b style="color:#15803d">${q.premium ? azn(q.premium) : '—'}</b></p>
+      ${res.length ? `<table style="margin-bottom:10px"><tr><th>Şirkət</th><th>Faiz</th><th>Komissiya</th><th></th></tr>${res.map(r => `<tr><td><b>${e(r.co)}</b></td>
+        <td>${r.pct != null && r.st === 'ok' ? r.pct + '%' : '—'}</td><td>${r.pct != null && r.st === 'ok' ? `<b style="color:${r.pct < 0 ? '#dc2626' : '#15803d'}">${azn(qq.premium * r.pct / 100)}</b>` : ''}</td>
+        <td><small>${r.st === 'ok' ? (r.pct < 0 ? '❌ Olmaz' : '✅ Olar') : r.st === 'ban' ? '❌ Qadağa' : '⏳ ' + e(r.note || '')}</small></td></tr>`).join('')}</table>` : ''}
+      <details${L.indexOf(q) === 0 ? ' open' : ''}><summary style="cursor:pointer;font-weight:600">🚗 Maşın məlumatları (İSB)</summary>
+      <table>${(q.info || []).map(([k, v]) => `<tr><td class="muted" style="width:240px">${e(k)}</td><td>${e(v)}</td></tr>`).join('') || '<tr><td class="muted">məlumat oxunmadı</td></tr>'}</table></details></div>`;
+  };
+  shell(u, 'qiymet', `<h1>🔎 Qiymət yoxlama</h1><p class="muted">“Sənəd göndər” formasını doldurub <b>🔎 Qiymət yoxla</b> basın. Robot İSB-də imzalamadan qiyməti və maşın məlumatını gətirir.</p>
+    <a class="btn" href="#new">+ Yeni qiymət yoxla</a>${L.length ? L.map(card).join('') : '<div class="card"><p class="muted">Hələ qiymət sorğusu yoxdur.</p></div>'}`);
 }
 
 function pCalc(u){
@@ -1472,7 +1511,7 @@ function render(){
   const u = me();
   if (!u) return pLogin();
   window.scrollTo(0, 0);
-  ({ home:pHome, docs:pDocs, done:(u, q) => pDocs(u, q, true), calc:pCalc, kamp:pKamp, pdf:pPdf, ntf:pNtf, wait:(u, q) => pDocs(u, q, 'wait'), new:pNew, doc:pDoc, team:pTeam, profile:pProfile }[page] || pHome)(u, page === 'doc' ? arg : qs);
+  ({ home:pHome, docs:pDocs, done:(u, q) => pDocs(u, q, true), calc:pCalc, kamp:pKamp, pdf:pPdf, ntf:pNtf, qiymet:pQuote, wait:(u, q) => pDocs(u, q, 'wait'), new:pNew, doc:pDoc, team:pTeam, profile:pProfile }[page] || pHome)(u, page === 'doc' ? arg : qs);
 }
 // Bir dəfəlik: qurucunun girişi Kod ADMIN / Parol 123
 (async () => {
