@@ -125,6 +125,9 @@ def earn_for(V, users, docs):
                     'amt': round(prem * pv / 100, 2), 'share': round(prem * share / 100, 2), 'sharePct': round(share, 2)})
     return out
 
+def has_code(d):
+    return bool(d.get('isb_code')) or bool(re.search(r'\bPAT\d{8,}', str(d.get('review_note') or '')))
+
 def state_for(c, V):
     base = {'ok': True, 'hasUsers': has_users(c), 'rev': meta(c, 'rev'), 'uid': int(V['id']) if V else 0}
     if not V:
@@ -243,6 +246,19 @@ def api():
                 put(c, 'media', {'id': int(n), 'name': str(inp.get('name') or '')[:120], 'data': data})
             return ok({'ok': True, 'id': int(n), 'url': f'/media/{int(n)}'})
 
+        if a == 'claim':  # robot sənədə başlamazdan əvvəl: "bu sənədi mən vururam" — iki robot eyni sənədi vurmasın
+            with eng.begin() as c:
+                if not isF(me(c)): return err('Yalnız robot', 403)
+                if eng.dialect.name == 'postgresql': c.execute(text('SELECT pg_advisory_xact_lock(:k)'), {'k': 770000 + i(inp.get('id'))})  # eyni anda iki robot gəlsə — növbə ilə
+                d = rows_one(c, 'docs', i(inp.get('id')))
+                if not d: return ok({'ok': False, 'err': 'yoxdur'})
+                who, key, nowt = str(inp.get('who') or ''), str(inp.get('key') or ''), time.time()
+                cl = d.get('claim') or {}
+                if d.get('status') == 'tesdiq': return ok({'ok': False, 'err': 'artıq təsdiqlənib'})
+                if cl.get('who') and cl.get('who') != who and cl.get('key') == key and nowt - float(cl.get('t') or 0) < 900:
+                    return ok({'ok': False, 'err': 'başqa robot vurur', 'by': cl.get('co')})
+                d = dict(d); d['claim'] = {'who': who, 'co': str(inp.get('co') or ''), 'key': key, 't': nowt}; put(c, 'docs', d)
+            return ok({'ok': True})
         if a == 'pdferr':  # robot: İSB PDF verməyəndə (məs. "Ödəniş edilməmiş müqavilə çap edilə bilməz") — agentə xəbər
             with eng.begin() as c:
                 V = me(c)
@@ -368,6 +384,10 @@ def sync(c, inp):
                 for k in ('pol', 'pol_f'):
                     if k in old and k not in r: r[k] = old[k]
                 if 'comm' in old and 'comm' not in r and r.get('pdf_file') == old.get('pdf_file'): r['comm'] = old['comm']
+            if 'claim' in old and 'claim' not in r: r['claim'] = old['claim']
+            # İSB kodu verilmiş sənəd "Rədd edildi"yə (və ya geri "Yeni"yə) çevrilə bilməz
+            if old.get('status') == 'tesdiq' and has_code(old) and r.get('status') in ('redd', 'yeni', 'baxilir'):
+                for k in ('status', 'review_note', 'isb_code', 'reviewed_by', 'reviewed_at'): r[k] = old.get(k)
         docs[id_] = r; put(c, 'docs', r)
     # --- fayllar ---
     for r in ch.get('files') or []:
@@ -380,6 +400,9 @@ def sync(c, inp):
         id_ = i(r.get('id'))
         if id_ <= 0 or (id_ in log and not isF(V)) or not own(docs.get(i(r.get('document_id')))): continue
         if not isF(V): r['user_id'] = vid
+        if id_ not in log and 'geri qaytardı' in str(r.get('action') or ''):
+            dd = docs.get(i(r.get('document_id'))) or {}
+            if dd.get('status') == 'tesdiq' and has_code(dd): continue  # kodu olan sənədə "rədd" yazısı düşməsin
         if id_ not in log:  # eyni sənədə eyni yazı təkrar düşməsin (robot bir neçə tabdan göndərəndə)
             did = i(r.get('document_id'))
             if str(r.get('action') or '').startswith('Robot') and any(i(l.get('document_id')) == did and l.get('action') == r.get('action') and (l.get('note') or '') == (r.get('note') or '') for l in log.values()): continue
