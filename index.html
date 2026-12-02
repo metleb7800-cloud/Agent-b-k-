@@ -1435,9 +1435,15 @@ function pQuote(u){
     : `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid #eef2f7">
       <select data-qco="${q.id}" style="width:auto;margin:0"><option value="">— Şirkət seçin —</option>${COMPANIES.map(c => `<option>${e(c)}</option>`).join('')}</select>
       <button type="button" class="btn" data-qsend="${q.id}" style="background:#16a34a">✍ Birbaşa imzaya göndər</button>
-      <a class="btn ghost" href="#new?quote=${q.id}">✏ Düzəliş et</a></div>`;
+      <a class="btn ghost" href="#new?quote=${q.id}">✏ Düzəliş et</a>${q.status !== 'yeni' && q.status !== 'isleyir' ? `<button type="button" class="btn ghost" data-qre="${q.id}">🔁 Yenidən yoxla</button>` : ''}</div>`;
   shell(u, 'qiymet', `<h1>🔎 Qiymət yoxlama</h1><p class="muted">“Sənəd göndər” formasını doldurub <b>🔎 Qiymət yoxla</b> basın. Robot İSB-də imzalamadan qiyməti və maşın məlumatını gətirir.</p>
     <a class="btn" href="#new">+ Yeni qiymət yoxla</a>${L.length ? L.map(card).join('') : '<div class="card"><p class="muted">Hələ qiymət sorğusu yoxdur.</p></div>'}`);
+  document.querySelectorAll('[data-qre]').forEach(b => b.onclick = () => {
+    const d = S.docs.find(x => x.id === +b.dataset.qre); if (!d) return;
+    Object.assign(d, { status: 'yeni', q_status: 'yeni', ver: (d.ver || 0) + 1 });
+    logAdd(d.id, u.id, 'qiyməti yenidən yoxlatdı'); if (!save()) { S = load(); return; }
+    toast('Qiymət yenidən yoxlanılır — robot növbəyə götürdü.'); render();
+  });
   document.querySelectorAll('[data-qsend]').forEach(b => b.onclick = () => {
     const d = S.docs.find(x => x.id === +b.dataset.qsend), co = (document.querySelector(`[data-qco="${d.id}"]`) || {}).value;
     if (!co) return alert('Şirkəti seçin: Atəşgah Sığorta və ya Sənaye Sığorta.');
