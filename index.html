@@ -497,9 +497,9 @@ const pdfOf = d => d.pdf_file ? S.files.find(f => f.id === d.pdf_file) : null;
 const codeOf = d => d.isb_code || ((String(d.review_note || '').match(/\b[A-Z]{2,5}\d{8,}\b/) || [])[0]) || '';
 const hasCode = d => !!d.isb_code || /\bPAT\d{8,}/.test(d.review_note || '');
 // PDF istəyi: 1 dəqiqədə 1 dəfə (server də yoxlayır)
-const pdfWaitSec = u => { const last = Math.max(+localStorage.getItem('agentnet_pdfreq_' + u.id) || 0, ...S.docs.filter(d => (d.pdf_req_by || d.user_id) === u.id).map(d => (+d.pdf_req_ts || 0) * 1000));
+const pdfWaitSec = (u, d) => { const last = Math.max(+localStorage.getItem('agentnet_pdfreq_' + d.id) || 0, (+d.pdf_req_ts || 0) * 1000);
   return Math.max(0, Math.ceil((last + 60000 - Date.now()) / 1000)); };
-const pdfMark = u => { try { localStorage.setItem('agentnet_pdfreq_' + u.id, String(Date.now())); } catch (e) {} };
+const pdfMark = (u, d) => { try { localStorage.setItem('agentnet_pdfreq_' + d.id, String(Date.now())); } catch (e) {} };
 const ageMin = t => { const x = Date.parse(String(t || '').replace(' ', 'T')); return isNaN(x) ? 0 : (Date.now() - x) / 60000; };
 function pdfCtl(u, d){
   const inner = pdfBtn(u, d); if (d.status !== 'tesdiq' || !inner) return inner;
@@ -529,14 +529,14 @@ function pdfWire(u, d){
   if ($('#paidBtn')) $('#paidBtn').onclick = () => {
     if (!confirm('Müştəri ödənişi edib? Sənəd "Qüvvədədir" kimi qeyd olunacaq və PDF sistem tərəfindən avtomatik götürüləcək.')) return;
     d.paid = now(); d.paid_by = u.id; d.unpaid = false;
-    if (!d.pdf_req && !d.pdf_file && (isF(u) || !pdfWaitSec(u))) { pdfMark(u); d.pdf_req = now(); d.pdf_req_by = u.id; d.pdf_auto = 1; d.pdf_err = ''; d.pdf_tries = (d.pdf_tries || 0) + 1; }
+    if (!d.pdf_req && !d.pdf_file && (isF(u) || !pdfWaitSec(u, d))) { pdfMark(u, d); d.pdf_req = now(); d.pdf_req_by = u.id; d.pdf_auto = 1; d.pdf_err = ''; d.pdf_tries = (d.pdf_tries || 0) + 1; }
     logAdd(d.id, u.id, 'ödənildi qeyd etdi'); save(); toast('Ödənildi — PDF avtomatik gələcək.'); render(); };
   if ($('#reVur')) $('#reVur').onclick = () => { if (!confirm('Sənəd yenidən İSB-də vurulsun?\n\nDiqqət: İSB-də artıq vurulubsa, ikinci şəhadətnamə yarana bilər.')) return;
     d.ver = (d.ver || 0) + 1; d.retry_at = now(); d.status = 'yeni'; logAdd(d.id, u.id, 'təkrar vurulmasını istədi'); save(); toast('Robot sənədi yenidən vuracaq.'); render(); };
   if (d.status !== 'tesdiq') return;
   const pf = pdfOf(d);
   if (pf && !isF(u) && d.user_id === u.id && !d.pdf_seen) { d.pdf_seen = true; save(); }
-  if ($('#pdfAsk')) $('#pdfAsk').onclick = () => { if (pdfOf(d)) return toast('PDF artıq verilib — yuxarıdan endirin.'); { const w = pdfWaitSec(u); if (w > 0 && !isF(u)) return toast(`PDF-i 1 dəqiqədə bir dəfə istəmək olar — ${w} saniyə gözləyin.`); } pdfMark(u); d.pdf_req = now(); d.pdf_req_by = u.id; d.pdf_err = ''; d.unpaid = false; d.pdf_tries = (d.pdf_tries || 0) + 1; logAdd(d.id, u.id, d.pdf_req_prev ? 'PDF-i təkrar istədi' : 'PDF istədi'); d.pdf_req_prev = 1; save(); toast('PDF istəyi qurucuya göndərildi.'); render(); };
+  if ($('#pdfAsk')) $('#pdfAsk').onclick = () => { if (pdfOf(d)) return toast('PDF artıq verilib — yuxarıdan endirin.'); { const w = pdfWaitSec(u, d); if (w > 0 && !isF(u)) return toast(`Bu sənədin PDF-ini 1 dəqiqədə bir dəfə istəmək olar — ${w} saniyə gözləyin.`); } pdfMark(u, d); d.pdf_req = now(); d.pdf_req_by = u.id; d.pdf_err = ''; d.unpaid = false; d.pdf_tries = (d.pdf_tries || 0) + 1; logAdd(d.id, u.id, d.pdf_req_prev ? 'PDF-i təkrar istədi' : 'PDF istədi'); d.pdf_req_prev = 1; save(); toast('PDF istəyi qurucuya göndərildi.'); render(); };
   if ($('#pdfGet')) $('#pdfGet').onclick = () => { const l = document.createElement('a'); l.href = pf.data; l.download = pf.name; l.click(); };
   if ($('#pdfUp')) { $('#pdfUp').onclick = () => $('#pdfIn').click();
     $('#pdfIn').onchange = async ev => { const x = ev.target.files[0]; if (!x) return;
@@ -1416,7 +1416,7 @@ function quoteQ(q){ // İSB-dən gələn məlumatı kalkulyatora çevir
 }
 function pQuote(u){
   // qiymət yoxlamaları Sənədlər növbəsindəki xüsusi sənədlərdir (1 gün görünür)
-  const L = S.docs.filter(d => d.quote && (isF(u) || d.user_id === u.id) && ageMin(d.created_at) < 1440).sort((a, b) => b.id - a.id)
+  const L = S.docs.filter(d => d.quote && (isF(u) || d.user_id === u.id)).sort((a, b) => b.id - a.id).slice(0, 100)
     .map(d => ({ ...d, status: d.status === 'qiymet' ? (d.q_status || 'hazir') : d.status === 'baxilir' ? 'isleyir' : 'yeni' })), cut = isF(u) ? 0 : +(S.myCut || 0);
   const card = q => {
     const head = `<b>${e(q.dqn || '')}</b> <small class="muted">${e(q.texpasport || '')} · ${e(q.created_at || '')}${isF(u) ? ' · ' + e((U(q.user_id) || {}).name || '') : ''}</small>`;
@@ -1429,7 +1429,7 @@ function pQuote(u){
         <td>${r.pct != null && r.st === 'ok' ? r.pct + '%' : '—'}</td><td>${r.pct != null && r.st === 'ok' ? `<b style="color:${r.pct < 0 ? '#dc2626' : '#15803d'}">${azn(qq.premium * r.pct / 100)}</b>` : ''}</td>
         <td><small>${r.st === 'ok' ? (r.pct < 0 ? '❌ Olmaz' : '✅ Olar') : r.st === 'ban' ? '❌ Qadağa' : '⏳ ' + e(r.note || '')}</small></td></tr>`).join('')}</table>` : ''}
       <details${L.indexOf(q) === 0 ? ' open' : ''}><summary style="cursor:pointer;font-weight:600">🚗 Maşın məlumatları (İSB)</summary>
-      <table>${(q.info || []).map(([k, v]) => `<tr><td class="muted" style="width:240px">${e(k)}</td><td>${e(v)}</td></tr>`).join('') || '<tr><td class="muted">məlumat oxunmadı</td></tr>'}</table></details>${q.user_id === u.id ? acts(q) : ''}</div>`;
+      <table>${(q.info || []).map(([k, v]) => `<tr><td class="muted" style="width:240px">${e(k)}</td><td>${e(v)}</td></tr>`).join('') || '<tr><td class="muted">məlumat oxunmadı</td></tr>'}</table></details>${isF(u) && q.raw ? `<details style="margin-top:6px"><summary style="cursor:pointer;color:#64748b">📋 İSB səhifəsinin mətni (robotun kopyaladığı)</summary><pre style="white-space:pre-wrap;font-size:12px;max-height:300px;overflow:auto;background:#f8fafc;padding:8px;border-radius:8px">${e(q.raw)}</pre></details>` : ''}${q.user_id === u.id ? acts(q) : ''}</div>`;
   };
   const acts = q => q.sent ? `<p style="margin:10px 0 0;color:#16a34a;font-weight:700">✍ İmzaya göndərildi — <a href="#doc/${q.sent}">sənəd #${q.sent}</a></p>`
     : `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid #eef2f7">
@@ -1437,7 +1437,6 @@ function pQuote(u){
       <button type="button" class="btn" data-qsend="${q.id}" style="background:#16a34a">✍ Birbaşa imzaya göndər</button>
       <a class="btn ghost" href="#new?quote=${q.id}">✏ Düzəliş et</a></div>`;
   shell(u, 'qiymet', `<h1>🔎 Qiymət yoxlama</h1><p class="muted">“Sənəd göndər” formasını doldurub <b>🔎 Qiymət yoxla</b> basın. Robot İSB-də imzalamadan qiyməti və maşın məlumatını gətirir.</p>
-    <p class="muted" style="margin:0 0 10px">Yoxlanmış qiymətlər 1 gün ərzində burada qalır.</p>
     <a class="btn" href="#new">+ Yeni qiymət yoxla</a>${L.length ? L.map(card).join('') : '<div class="card"><p class="muted">Hələ qiymət sorğusu yoxdur.</p></div>'}`);
   document.querySelectorAll('[data-qsend]').forEach(b => b.onclick = () => {
     const d = S.docs.find(x => x.id === +b.dataset.qsend), co = (document.querySelector(`[data-qco="${d.id}"]`) || {}).value;
