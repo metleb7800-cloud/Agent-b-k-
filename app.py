@@ -386,8 +386,6 @@ def sync(c, inp):
                 if 'comm' in old and 'comm' not in r and r.get('pdf_file') == old.get('pdf_file'): r['comm'] = old['comm']
             if 'claim' in old and 'claim' not in r: r['claim'] = old['claim']
             # İSB kodu verilmiş sənəd "Rədd edildi"yə (və ya geri "Yeni"yə) çevrilə bilməz
-            if r.get('status') == 'redd' and re.search(r'gözləyən müqavilə var', str(r.get('review_note') or ''), re.I) and old.get('status') != 'redd':
-                for k in ('status', 'review_note'): r[k] = old.get(k)  # "artıq müqavilə var" — sənəd vurulub, rədd sayılmır
             if old.get('status') == 'tesdiq' and has_code(old) and r.get('status') in ('redd', 'yeni', 'baxilir'):
                 for k in ('status', 'review_note', 'isb_code', 'reviewed_by', 'reviewed_at'): r[k] = old.get(k)
         docs[id_] = r; put(c, 'docs', r)
@@ -405,7 +403,6 @@ def sync(c, inp):
         if id_ not in log and 'geri qaytardı' in str(r.get('action') or ''):
             dd = docs.get(i(r.get('document_id'))) or {}
             if dd.get('status') == 'tesdiq' and has_code(dd): continue  # kodu olan sənədə "rədd" yazısı düşməsin
-            if re.search(r'gözləyən müqavilə var', str(r.get('note') or ''), re.I): continue  # artıq vurulub — bu "rədd" deyil
         if id_ not in log:  # eyni sənədə eyni yazı təkrar düşməsin (robot bir neçə tabdan göndərəndə)
             did = i(r.get('document_id'))
             if str(r.get('action') or '').startswith('Robot') and any(i(l.get('document_id')) == did and l.get('action') == r.get('action') and (l.get('note') or '') == (r.get('note') or '') for l in log.values()): continue
