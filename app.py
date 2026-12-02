@@ -295,6 +295,9 @@ def api():
                 if not data.startswith('data:application/pdf') or len(data) > 8_000_000: return err('PDF deyil və ya çox böyükdür')
                 N = lambda x: re.sub(r'[^A-Z0-9]', '', U(x))
                 dqn, pat = N(inp.get('dqn')), N(inp.get('pat'))
+                pp = parse_pol(data) or {}  # PDF-in içindən DQN və şəhadətnamə № — ən etibarlı mənbə
+                if pp.get('dqn'): dqn = N(pp['dqn'])
+                if pp.get('pat'): pat = N(pp['pat'])
                 docs = rows(c, 'docs')
                 cand = [d for d in docs.values() if d.get('status') == 'tesdiq' and d.get('pdf_req') and not d.get('pdf_file')
                         and ((dqn and N(d.get('dqn')) == dqn) or (pat and pat in N(str(d.get('isb_code') or '') + str(d.get('review_note') or ''))))]
