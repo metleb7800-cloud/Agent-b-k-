@@ -382,6 +382,11 @@ def sync(c, inp):
                 if (r.get('review_note') or '') not in ('', old.get('review_note') or ''): r['review_note'] = old.get('review_note') or ''
                 r['isb_code'] = old.get('isb_code'); r['reviewed_by'] = old.get('reviewed_by')
                 for k in ('pdf_file', 'pdf_at', 'pol', 'pol_f', 'comm'): r[k] = old.get(k)  # PDF-i yalnız qurucu yükləyir
+                if r.get('pdf_req') != old.get('pdf_req'):  # yeni PDF istəyi
+                    recent = [x for x in docs.values() if i(x.get('pdf_req_by') or x.get('user_id')) == vid and time.time() - float(x.get('pdf_req_ts') or 0) < 60]
+                    if old.get('pdf_file') or recent:  # PDF artıq verilib, və ya 1 dəqiqə keçməyib — istək qəbul edilmir
+                        for k in ('pdf_req', 'pdf_req_by', 'pdf_tries', 'pdf_auto'): r[k] = old.get(k)
+                    else: r['pdf_req_ts'] = time.time()
                 r['pdf_err'] = '' if r.get('pdf_req') != old.get('pdf_req') else old.get('pdf_err', '')  # yeni PDF istəyi köhnə xətanı silir
             else:  # qurucunun köhnə nüsxəsi serverin oxuduğu PDF məlumatını silməsin
                 for k in ('pol', 'pol_f'):
