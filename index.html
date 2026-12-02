@@ -201,8 +201,8 @@ function shell(u, page, body){
   const a = (p, t) => `<a href="#${p}" class="${page===p?'on':''}">${t}</a>`;
   applyBg(u);
   app().innerHTML = `<header class="top"${u.hdrImg ? ` style="background:linear-gradient(90deg,#0f172abb,#0f172a66 40%,#0f172acc),url(${u.hdrImg}) center/cover no-repeat;text-shadow:0 1px 3px #000"` : ''}><a class="brand" href="#home">Agent Şəbəkəsi</a>
-    <nav>${a('home','Panel')}${a('docs','Sənədlər'+(n?` <b class="dot">${n}</b>`:''))}${a('new','+ Sənəd göndər')}${a('team','Komanda')}${a('done','🛡 İcbari Sığorta')}${a('pdf','📄 PDF-lər'+(pdfN(u)?` <b class="dot">${pdfN(u)}</b>`:''))}${a('calc','🧮 Kalkulyator')}${a('kamp','📢 Kampaniyalar'+(kampUnseen()?` <b class="dot">${kampUnseen()}</b>`:''))}${a('ntf','🔔 Bildirişlər'+(ntfUnread(u)?` <b class="dot">${ntfUnread(u)}</b>`:''))}</nav>
-    <div class="who" style="position:relative">${true ? `<img src="${avOf(u)}" alt="" style="position:absolute;right:100%;top:50%;transform:translateY(-50%);margin-right:8px;width:30px;height:30px;border-radius:50%;object-fit:cover;border:2px solid #fff;cursor:pointer" data-umenu>` : ''}<span data-umenu style="cursor:pointer" title="Qazanc · Profil · Çıxış">${e(u.name)} <small>${roleName(u)}</small></span> <a href="#profile">Profil</a> · <a href="#logout">Çıxış</a></div></header>
+    <nav>${a('home','Panel')}${a('docs','Sənədlər'+(n?` <b class="dot">${n}</b>`:''))}${a('new','+ Sənəd göndər')}${a('team','Komanda')}${a('done','🛡 İcbari Sığorta')}${a('pdf','📄 PDF-lər'+(pdfN(u)?` <b class="dot">${pdfN(u)}</b>`:''))}${a('calc','🧮 Kalkulyator')}${a('kamp','📢 Kampaniyalar'+(kampUnseen()?` <b class="dot">${kampUnseen()}</b>`:''))}</nav>
+    <div class="who" style="position:relative"><a href="#ntf" id="ntfBell" title="Bildirişlər" style="position:absolute;right:100%;top:50%;transform:translateY(-50%);margin-right:48px;font-size:20px;text-decoration:none;line-height:1">🔔${ntfUnread(u) ? `<b class="dot" style="position:absolute;top:-8px;right:-12px;font-size:11px">${ntfUnread(u)}</b>` : ''}</a>${true ? `<img src="${avOf(u)}" alt="" style="position:absolute;right:100%;top:50%;transform:translateY(-50%);margin-right:8px;width:30px;height:30px;border-radius:50%;object-fit:cover;border:2px solid #fff;cursor:pointer" data-umenu>` : ''}<span data-umenu style="cursor:pointer" title="Qazanc · Profil · Çıxış">${e(u.name)} <small>${roleName(u)}</small></span> <a href="#profile">Profil</a> · <a href="#logout">Çıxış</a></div></header>
     <main>${f ? `<div class="flash ${f[1]}">${e(f[0])}</div>` : ''}${body}</main>`;
   drawWatch(page); campNotify(); pdfFab(page); umenuWire(u); ntfCheck(u);
 }
@@ -478,6 +478,7 @@ function pNew(u, qs){
 // ---------- PDF: təsdiqlənmiş sənəd üçün agent qurucudan PDF istəyir, qurucu yükləyir ----------
 const PDF_MB = 4;
 const pdfOf = d => d.pdf_file ? S.files.find(f => f.id === d.pdf_file) : null;
+const codeOf = d => d.isb_code || ((String(d.review_note || '').match(/\b[A-Z]{2,5}\d{8,}\b/) || [])[0]) || '';
 const hasCode = d => !!d.isb_code || /\bPAT\d{8,}/.test(d.review_note || '');
 const ageMin = t => { const x = Date.parse(String(t || '').replace(' ', 'T')); return isNaN(x) ? 0 : (Date.now() - x) / 60000; };
 function pdfCtl(u, d){
@@ -586,13 +587,13 @@ function pDoc(u, id){
       ${kv('Telefon kodu', e(ph.slice(1, 3)), ph.slice(1, 3))}${kv('Telefon nömrəsi', ph ? `<a href="tel:+994${e(ph.replace(/^0/, ''))}">${e(ph.slice(3))}</a>` : '', ph.slice(3))}
       ${kv('Məbləğ', d.amount != null ? d.amount.toFixed(2) + ' AZN' : '')}${(() => { const pc = payCode(d) || d.isb_code; return kv('<b style="color:#16a34a">' + (payCode(d) ? 'Ödəniş kodu' : 'İSB kodu') + '</b>', pc ? `<b style="color:#16a34a;font-size:1.1em">${e(pc)}</b>` : '', pc); })()}</dl>
       ${d.note ? `<p class="note">${e(d.note).replace(/\n/g,'<br>')}</p>` : ''}
-      <button class="btn ghost sm" id="cp">📋 Hamısını mətn kimi kopyala</button>
+      <button class="btn ghost sm" id="cp">📋 Hamısını mətn kimi kopyala</button>${codeOf(d) ? ` <button class="btn sm" id="cpCode" style="background:#16a34a">📋 Kodu kopyala: ${e(codeOf(d))}</button>` : ''}
       <h3>Fayllar (${files.length})</h3><div class="files">${files.map(f => `<a class="file" href="#" data-f="${f.id}">
         ${f.mime.startsWith('image/') ? `<img src="${f.data}" alt="">` : `<span class="ext">${e(f.name.split('.').pop().toUpperCase())}</span>`}
         <small>${e(f.name)}<br>${Math.round(f.size/1024)} KB</small></a>`).join('')}</div></div>
     <div>${canReview(u, d) ? `<form class="card" id="rv"><h2>Qərar</h2><div class="seg">${Object.entries(STATUSES).map(([k,[t,c]]) =>
         `<label${HIDDEN_ST.includes(k) ? ' style="visibility:hidden;pointer-events:none"' : ''}><input type="radio" name="status" value="${k}" ${d.status===k?'checked':''} ${HIDDEN_ST.includes(k) || (k !== 'tesdiq' && d.status === 'tesdiq' && hasCode(d)) ? 'disabled title="İSB kodu verilib — dəyişmək olmaz"' : ''}><span style="--c:${c}">${t}</span></label>`).join('')}</div>
-        <label>Qeyd (agent görəcək)<textarea name="note" rows="2">${e(d.review_note)}</textarea></label><button class="btn">Yadda saxla</button></form>`
+        <label>Qeyd (agent görəcək)<textarea name="note" rows="2">${e(d.review_note)}</textarea></label><button class="btn">Yadda saxla</button> <button type="button" class="btn" id="cpNote" style="background:#16a34a" title="Qeyddəki PSS/PAT kodu və ondan sonrakı hər şeyi kopyalayır">📋 Kopyala</button></form>`
       : d.review_note ? `<div class="card"${d.status === 'redd' ? ' style="border:2px solid #dc2626;background:#fef2f2"' : ''}><h2>${d.status === 'redd' ? '⚠ Geri qaytarıldı' : 'Rəhbərin qeydi'}</h2><p style="white-space:pre-wrap;font-family:inherit;tab-size:4">${e(d.review_note)}</p>${d.status === 'redd' && d.user_id === u.id ? `<a class="btn" href="#new?edit=${d.id}">✏ Düzəlt və yenidən göndər</a>` : ''}</div>` : ''}
       <div class="card"><h2>Tarixçə</h2><ul class="log">${log.map(l => `<li><b>${e(U(l.user_id)?.name)}</b> — ${e(l.action)} <small class="muted">${l.created_at}</small>${l.note?'<br>'+e(l.note):''}</li>`).join('')}</ul>
         <form class="inline" id="cm"><input name="note" placeholder="Şərh yaz..." required><button class="btn sm">Göndər</button></form></div>
@@ -604,6 +605,11 @@ function pDoc(u, id){
     (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(done, () => {
       const t = document.createElement('textarea'); t.value = v; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); done(); });
   });
+  if ($('#cpNote')) $('#cpNote').onclick = () => { // qeyddən: PSS/PAT kodundan başlayaraq sona qədər
+    const v = String(($('#rv') || {}).note ? $('#rv').note.value : d.review_note || '');
+    const t = v.replace(/^\s+|\s+$/g, ''); if (!t) return toast('Qeyd boşdur'); // qeyd TAM şəkildə, olduğu kimi
+    navigator.clipboard.writeText(t).then(() => { $('#cpNote').textContent = '✓ Kopyalandı'; toast('Kopyalandı: ' + t.slice(0, 40) + (t.length > 40 ? '…' : '')); setTimeout(() => { const b = $('#cpNote'); if (b) b.textContent = '📋 Kopyala'; }, 2500); }, () => prompt('Kopyalayın:', t)); };
+  if ($('#cpCode')) $('#cpCode').onclick = () => { const c = codeOf(d); navigator.clipboard.writeText(c).then(() => { $('#cpCode').textContent = '✓ Kopyalandı: ' + c; toast('Kod kopyalandı: ' + c); }, () => prompt('Kopyalayın:', c)); };
   $('#cp').onclick = () => { const t = [...document.querySelectorAll('.kv dt')].map(dt => `${dt.textContent}: ${dt.nextElementSibling.querySelector('.kvv').textContent}`).join('\n');
     navigator.clipboard.writeText(t).then(() => { $('#cp').textContent = '✓ Kopyalandı'; }, () => prompt('Kopyalayın:', t)); };
   document.querySelectorAll('[data-f]').forEach(a => a.onclick = ev => { ev.preventDefault();
@@ -934,7 +940,7 @@ function ntfCheck(u){
     ntfLastTop = Math.max(top, ntfSeen(u)); return; }
   const fresh = L.filter(x => x.id > ntfLastTop).reverse(); ntfLastTop = Math.max(ntfLastTop, top);
   if (fresh.length) { ntfBeep(); fresh.slice(-3).forEach(ntfToast);
-    const b = document.querySelector('nav a[href="#ntf"]'); if (b) b.innerHTML = '🔔 Bildirişlər' + (ntfUnread(u) ? ` <b class="dot">${ntfUnread(u)}</b>` : ''); }
+    const b = document.getElementById('ntfBell'); if (b) b.innerHTML = '🔔' + (ntfUnread(u) ? `<b class="dot" style="position:absolute;top:-8px;right:-12px;font-size:11px">${ntfUnread(u)}</b>` : ''); }
 }
 function pNtf(u){
   const L = ntfList(u), s0 = ntfSeen(u);
@@ -1333,6 +1339,7 @@ function umenuWire(u){
     const r = el.closest('.who').getBoundingClientRect(), box = document.createElement('div'); box.id = 'umenu';
     box.style.cssText = `position:fixed;top:${Math.round(r.bottom + 8)}px;right:${Math.max(8, Math.round(innerWidth - r.right))}px;z-index:9500;width:340px;max-width:calc(100vw - 16px);background:#fff;color:#0f172a;border-radius:14px;box-shadow:0 18px 50px #0006;padding:14px;font-size:14px`;
     box.innerHTML = earnMini(u) + `<div style="border-top:1px solid #e5e7eb;margin-top:10px;padding-top:8px;display:flex;flex-direction:column">
+      <a href="#ntf" style="padding:9px 6px;border-radius:8px;color:#0f172a;text-decoration:none;font-weight:600">🔔 Bildirişlər${ntfUnread(u) ? ` (${ntfUnread(u)})` : ''}</a>
       <a href="#profile" style="padding:9px 6px;border-radius:8px;color:#0f172a;text-decoration:none;font-weight:600">👤 Profil</a>
       <a href="#logout" style="padding:9px 6px;border-radius:8px;color:#dc2626;text-decoration:none;font-weight:600">🚪 Çıxış</a></div>`;
     box.onclick = e2 => e2.stopPropagation(); box.querySelectorAll('a').forEach(a => a.addEventListener('click', () => box.remove()));
