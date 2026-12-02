@@ -293,6 +293,10 @@ def api():
                 who, key, nowt = str(inp.get('who') or ''), str(inp.get('key') or ''), time.time()
                 cl = d.get('claim') or {}
                 if d.get('status') == 'tesdiq': return ok({'ok': False, 'err': 'artıq təsdiqlənib'})
+                if d.get('quote'):  # qiymət yoxlamasını yalnız imzalamayan yeni robot (v7.33+) götürə bilər
+                    try: vv = tuple(int(x) for x in str(inp.get('v') or '0').split('.')[:2])
+                    except Exception: vv = (0,)
+                    if vv < (7, 33): return ok({'ok': False, 'err': 'köhnə robot — qiymət yoxlaması üçün v7.33+ lazımdır'})
                 if cl.get('who') and cl.get('who') != who and cl.get('key') == key and nowt - float(cl.get('t') or 0) < 900:
                     return ok({'ok': False, 'err': 'başqa robot vurur', 'by': cl.get('co')})
                 d = dict(d); d['claim'] = {'who': who, 'co': str(inp.get('co') or ''), 'key': key, 't': nowt}; put(c, 'docs', d)
