@@ -401,14 +401,14 @@ function pNew(u, qs){
   const types = [...new Set(['İcbari sığorta','Könüllü sığorta','KASKO','Əmlak sığortası','Müqavilə','Ərizə', ...S.docs.map(d=>d.doc_type).filter(Boolean)])];
   shell(u, 'new', `<h1 style="position:relative">${ed ? '✏ Düzəlt və yenidən göndər — #' + ed.id : 'Sənəd göndər'}</h1>${ed && ed.review_note ? `<div class="flash err">Səbəb: ${e(ed.review_note)}</div>` : ''}<p class="muted">${isF(u) ? 'Sənəd sizin siyahınıza əlavə olunacaq.' : 'Göndərdiyiniz sənəd birbaşa qurucuya düşür.'}</p><div id="err"></div>
     <form class="card form" id="f">
-      <div class="row"><label>DQN *<input name="dqn" required class="up" placeholder="99NR324" pattern="\\d{2}-?[A-Za-z]{2}-?\\d{3}" title="Format: 99NR324"></label>
-        <label>Texpasportun seriyası *<input name="texpasport" required class="up" placeholder="AB123456" pattern="[A-Za-z]{2}\\s?\\d{6}" title="2 hərf + 6 rəqəm, məs. AB123456"></label></div>
+      <div class="row"><label>DQN *<input name="dqn" required class="up" maxlength="7" placeholder="99NR324" pattern="\\d{2}[A-Za-z]{2}\\d{3}" title="Format: 2 rəqəm + 2 hərf + 3 rəqəm, məs. 77FF777"></label>
+        <label>Texpasportun seriyası *<input name="texpasport" required class="up" maxlength="8" placeholder="AB123456" pattern="[A-Za-z]{2}\\d{6}" title="2 hərf + 6 rəqəm, məs. AB123456"></label></div>
       <div class="row"><label style="position:relative"><span id="finTxt">FİN kod *</span><span id="psnBox" style="position:absolute;right:0;top:-3px;display:inline-flex;border:1px solid #c7d2fe;border-radius:8px;overflow:hidden;font-size:12px;font-weight:600"><button type="button" data-psn="fiz" style="border:0;padding:3px 10px;cursor:pointer">👤 Fiziki</button><button type="button" data-psn="huq" style="border:0;padding:3px 10px;cursor:pointer">🏢 Hüquqi</button></span><input name="fin" required class="up" maxlength="7" placeholder="5ABC12D" pattern="[A-Za-z0-9]{7}" title="7 simvol"><input name="voen" inputmode="numeric" maxlength="10" placeholder="1234567890" pattern="\\d{10}" title="VÖEN: 10 rəqəm" style="display:none"><input type="hidden" name="psn" value="fiz"></label>
         <label>Doğum tarixi *<input type="date" name="birth" required max="${now().slice(0,10)}"></label></div>
       <div class="row"><label>Şəxsiyyət vəsiqəsi *<span class="pair"><select name="id_ser" required><option>AZE</option><option>AA</option><option>AB</option></select>
-          <input name="id_no" required inputmode="numeric" pattern="\\d{6,9}" placeholder="12345678" title="Yalnız rəqəm"></span></label>
+          <input name="id_no" required inputmode="numeric" maxlength="8" pattern="\\d{8}" placeholder="12345678" title="AZE: 8 rəqəm, AA/AB: 7 rəqəm"></span></label>
         <label id="dlLab" style="position:relative">Sürücülük vəsiqəsi (prava) <span id="dlStar">*</span><span id="noDlBox" style="position:absolute;right:0;top:0;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-weight:600;cursor:pointer;user-select:none;color:#b91c1c"><input type="checkbox" name="no_dl" style="width:16px;height:16px;margin:0;flex:none">Pravası yoxdur</span><span class="pair"><input name="dl_ser" required class="up" maxlength="3" placeholder="AB" pattern="[A-Za-z]{2,3}" title="Seriya: 2-3 hərf, məs. AB, AC" style="width:90px;flex:none;margin:0;text-transform:uppercase">
-          <input name="dl_no" required inputmode="numeric" pattern="\\d{6}" placeholder="123456" title="6 rəqəm"></span></label></div>
+          <input name="dl_no" required inputmode="numeric" maxlength="6" pattern="\\d{6}" placeholder="123456" title="6 rəqəm"></span></label></div>
       <div class="row"><label>Telefon nömrəsi *<span class="pair"><select name="op" required><option value="">Kod</option>${['010','050','051','055','060','070','077','099'].map(x=>`<option>${x}</option>`).join('')}</select>
           <input name="phone_no" required inputmode="numeric" maxlength="7" pattern="\\d{7}" placeholder="1234567" title="7 rəqəm"></span></label>
         <label>Şirkət *<select name="doc_type" required style="height:40px"><option value="">— Şirkət seçin —</option>${COMPANIES.map(t=>`<option value="${e(t)}">${e(t)}</option>`).join('')}</select></label></div>
@@ -439,6 +439,10 @@ function pNew(u, qs){
     ['birth','id_ser','id_no'].forEach(n => { const el = F[n]; el.required = !huq; el.disabled = huq; el.style.opacity = huq ? .4 : 1; });
     $('#noDlBox').style.visibility = huq ? 'hidden' : 'visible';
     if (huq) ['dl_ser','dl_no'].forEach(n => { const el = F[n]; el.required = false; el.disabled = true; el.style.opacity = .4; }); else dlSync(); };
+  { const F = $('#f'), clean = (el, rx, max) => el && el.addEventListener('input', () => { const v = el.value.toUpperCase().replace(rx, '').slice(0, max); if (v !== el.value) el.value = v; });
+    clean(F.dqn, /[^0-9A-Z]/g, 7); clean(F.texpasport, /[^0-9A-Z]/g, 8); clean(F.fin, /[^0-9A-Z]/g, 7); clean(F.id_no, /\D/g, 8); clean(F.dl_no, /\D/g, 6); clean(F.phone_no, /\D/g, 7);
+    const idLen = () => { const az = !F.id_ser || F.id_ser.value === 'AZE'; F.id_no.maxLength = az ? 8 : 7; F.id_no.pattern = az ? '\\d{8}' : '\\d{7}'; F.id_no.title = az ? 'AZE: 8 rəqəm' : 'AA/AB: 7 rəqəm'; F.id_no.placeholder = az ? '12345678' : '1234567'; };
+    if (F.id_ser) { F.id_ser.addEventListener('change', idLen); idLen(); } }
   const noDl = $('#f').no_dl, dlSync = () => { const on = noDl.checked; ['dl_ser','dl_no'].forEach(n => { const el = $('#f')[n]; el.required = !on; el.disabled = on; if (on) el.value = ''; el.style.opacity = on ? .4 : 1; }); $('#dlStar').style.visibility = on ? 'hidden' : 'visible'; };
   $('#noDlBox').onclick = ev => { ev.stopPropagation(); if (ev.target !== noDl) { ev.preventDefault(); noDl.checked = !noDl.checked; } setTimeout(dlSync, 0); }; // kvadrata da, yazıya da basanda seçilir
   if (ed && ed.no_license) { noDl.checked = true; } dlSync();
@@ -454,6 +458,9 @@ function pNew(u, qs){
     }
     const up = k => String(f.get(k) || '').trim().toUpperCase().replace(/\s+/g, '');
     if (!COMPANIES.includes(String(f.get('doc_type') || '').trim())) { alert('Şirkəti seçin: Atəşgah Sığorta və ya Sənaye Sığorta.'); ev.target.doc_type.focus(); return; }
+    if (!/^\d{2}[A-Z]{2}\d{3}$/.test(String(f.get('dqn') || '').toUpperCase().replace(/[-\s]/g, ''))) { alert('DQN düzgün deyil. Format: 2 rəqəm + 2 hərf + 3 rəqəm (məs. 77FF777).'); return; }
+    if (window.__sending) return; window.__sending = true; setTimeout(() => window.__sending = false, 4000); // iki dəfə basılmasın
+    { const dq = String(f.get('dqn') || '').toUpperCase().replace(/[-\s]/g, ''); if (!ed && S.docs.some(x => x.user_id === u.id && !x.quote && x.dqn === dq && ['yeni', 'baxilir'].includes(x.status))) { window.__sending = false; alert(`${dq} artıq göndərilib və növbədədir — ikinci dəfə göndərmək olmaz.`); return; } }
     const huq = f.get('psn') === 'huq';
     const P = huq ? { person:'huq', voen:up('voen'), fin:'', birth:'', id_card:'', license:'', no_license:false }
                   : { person:'fiz', voen:'', fin:up('fin'), birth:f.get('birth'), id_card:f.get('id_ser') + up('id_no'), license:f.get('no_dl') ? '' : up('dl_ser') + up('dl_no'), no_license:!!f.get('no_dl') };
