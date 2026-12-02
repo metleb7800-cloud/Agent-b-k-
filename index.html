@@ -1408,6 +1408,14 @@ function quoteSend(u){
   if (!r || !r.ok) return alert((r && (r.err || r.error)) || 'Göndərilmədi');
   toast('Qiymət sorğusu göndərildi — robot yoxlayır…'); location.hash = '#qiymet';
 }
+// Qiymət kartında yalnız bu məlumatlar (bu ardıcıllıqla) göstərilir
+const Q_SHOW = [['Ünvan', /ünvan|unvan/], ['Marka', /^marka/], ['Model', /^model/], ['Dövlət qeydiyyat nişanı', /dövlət qeydiyyat|dovlet qeydiyyat|qeydiyyat nişan/],
+  ['Qeydiyyat şəhadətnaməsi', /qeydiyyat şəhad|qeydiyyat sehad|texpasport/], ['M.İ.H', /^m\.?\s*i\.?\s*h|mühərrik|həcm/], ['Nəqliyyat vasitəsinin növü', /növ|nov[uü]/],
+  ['Ş/V nömrəsi', /ş\/v|ş\.v|şəxsiyyət vəsiq|vəsiqə/], ['FİN', /^fin\b|fin kod/], ['Soyadı', /^soyad/], ['Ata adı', /^ata ad/], ['Adı', /^ad[ıi](\s|$)/]];
+function qInfo(q){
+  const I = (q.info || []).map(([k, v]) => [String(k).replace(/İ/g, 'i').replace(/I/g, 'ı').toLowerCase().replace(/[*:]/g, '').trim(), String(v || '').trim()]).filter(([, v]) => v);
+  return Q_SHOW.map(([name, rx]) => { const x = I.find(([k]) => rx.test(k)); return x ? [name, x[1]] : null; }).filter(Boolean);
+}
 function quoteQ(q){ // İSB-dən gələn məlumatı kalkulyatora çevir
   const I = q.info || [], g = rx => { const x = I.find(([k]) => rx.test(String(k))); return x ? String(x[1]) : ''; }, num = v => +String(v || '').replace(',', '.').replace(/[^\d.]/g, '') || 0;
   const kind = nrm(g(/növ|tip|kateqoriya/i)), type = /y[üu]k/.test(kind) ? 'yuk' : /avtobus/.test(kind) ? 'avtobus' : /moto/.test(kind) ? 'motosikl' : /qo[şs]qu/.test(kind) ? 'qosqu' : 'minik';
@@ -1430,7 +1438,7 @@ function pQuote(u){
         <td>${r.pct != null && r.st === 'ok' ? r.pct + '%' : '—'}</td><td>${r.pct != null && r.st === 'ok' ? `<b style="color:${r.pct < 0 ? '#dc2626' : '#15803d'}">${azn(qq.premium * r.pct / 100)}</b>` : ''}</td>
         <td><small>${r.st === 'ok' ? (r.pct < 0 ? '❌ Olmaz' : '✅ Olar') : r.st === 'ban' ? '❌ Qadağa' : '⏳ ' + e(r.note || '')}</small></td></tr>`).join('')}</table>` : ''}
       <details${L.indexOf(q) === 0 ? ' open' : ''}><summary style="cursor:pointer;font-weight:600">🚗 Maşın məlumatları (İSB)</summary>
-      <table>${(q.info || []).map(([k, v]) => `<tr><td class="muted" style="width:240px">${e(k)}</td><td>${e(v)}</td></tr>`).join('') || '<tr><td class="muted">məlumat oxunmadı</td></tr>'}</table></details>${isF(u) && q.raw ? `<details style="margin-top:6px"><summary style="cursor:pointer;color:#64748b">📋 İSB səhifəsinin mətni (robotun kopyaladığı)</summary><pre style="white-space:pre-wrap;font-size:12px;max-height:300px;overflow:auto;background:#f8fafc;padding:8px;border-radius:8px">${e(q.raw)}</pre></details>` : ''}${q.user_id === u.id ? acts(q) : ''}</div>`;
+      <table>${qInfo(q).map(([k, v]) => `<tr><td class="muted" style="width:240px">${e(k)}</td><td>${e(v)}</td></tr>`).join('') || '<tr><td class="muted">məlumat oxunmadı</td></tr>'}</table></details>${isF(u) && q.raw ? `<details style="margin-top:6px"><summary style="cursor:pointer;color:#64748b">📋 İSB səhifəsinin mətni (robotun kopyaladığı)</summary><pre style="white-space:pre-wrap;font-size:12px;max-height:300px;overflow:auto;background:#f8fafc;padding:8px;border-radius:8px">${e(q.raw)}</pre></details>` : ''}${q.user_id === u.id ? acts(q) : ''}</div>`;
   };
   const acts = q => q.sent ? `<p style="margin:10px 0 0;color:#16a34a;font-weight:700">✍ İmzaya göndərildi — <a href="#doc/${q.sent}">sənəd #${q.sent}</a></p>`
     : `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid #eef2f7">
