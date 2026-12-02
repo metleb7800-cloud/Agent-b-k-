@@ -478,6 +478,7 @@ function pNew(u, qs){
 // ---------- PDF: təsdiqlənmiş sənəd üçün agent qurucudan PDF istəyir, qurucu yükləyir ----------
 const PDF_MB = 4;
 const pdfOf = d => d.pdf_file ? S.files.find(f => f.id === d.pdf_file) : null;
+const hasCode = d => !!d.isb_code || /\bPAT\d{8,}/.test(d.review_note || '');
 const ageMin = t => { const x = Date.parse(String(t || '').replace(' ', 'T')); return isNaN(x) ? 0 : (Date.now() - x) / 60000; };
 function pdfCtl(u, d){
   const inner = pdfBtn(u, d); if (d.status !== 'tesdiq' || !inner) return inner;
@@ -590,7 +591,7 @@ function pDoc(u, id){
         ${f.mime.startsWith('image/') ? `<img src="${f.data}" alt="">` : `<span class="ext">${e(f.name.split('.').pop().toUpperCase())}</span>`}
         <small>${e(f.name)}<br>${Math.round(f.size/1024)} KB</small></a>`).join('')}</div></div>
     <div>${canReview(u, d) ? `<form class="card" id="rv"><h2>Qərar</h2><div class="seg">${Object.entries(STATUSES).map(([k,[t,c]]) =>
-        `<label${HIDDEN_ST.includes(k) ? ' style="visibility:hidden;pointer-events:none"' : ''}><input type="radio" name="status" value="${k}" ${d.status===k?'checked':''} ${HIDDEN_ST.includes(k) ? 'disabled' : ''}><span style="--c:${c}">${t}</span></label>`).join('')}</div>
+        `<label${HIDDEN_ST.includes(k) ? ' style="visibility:hidden;pointer-events:none"' : ''}><input type="radio" name="status" value="${k}" ${d.status===k?'checked':''} ${HIDDEN_ST.includes(k) || (k !== 'tesdiq' && d.status === 'tesdiq' && hasCode(d)) ? 'disabled title="İSB kodu verilib — dəyişmək olmaz"' : ''}><span style="--c:${c}">${t}</span></label>`).join('')}</div>
         <label>Qeyd (agent görəcək)<textarea name="note" rows="2">${e(d.review_note)}</textarea></label><button class="btn">Yadda saxla</button></form>`
       : d.review_note ? `<div class="card"${d.status === 'redd' ? ' style="border:2px solid #dc2626;background:#fef2f2"' : ''}><h2>${d.status === 'redd' ? '⚠ Geri qaytarıldı' : 'Rəhbərin qeydi'}</h2><p style="white-space:pre-wrap;font-family:inherit;tab-size:4">${e(d.review_note)}</p>${d.status === 'redd' && d.user_id === u.id ? `<a class="btn" href="#new?edit=${d.id}">✏ Düzəlt və yenidən göndər</a>` : ''}</div>` : ''}
       <div class="card"><h2>Tarixçə</h2><ul class="log">${log.map(l => `<li><b>${e(U(l.user_id)?.name)}</b> — ${e(l.action)} <small class="muted">${l.created_at}</small>${l.note?'<br>'+e(l.note):''}</li>`).join('')}</ul>
