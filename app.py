@@ -154,7 +154,7 @@ def state_for(c, V):
                      'camp': list(rows(c, 'camp').values()),
                      'cars': [k for k in rows(c, 'cars').values() if isF(V) or i(k.get('user_id')) == vid or k.get('ok')],
                      'earn': earn_for(V, users, docs),
-                     'quotes': sorted([q for q in rows(c, 'quotes').values() if (isF(V) or i(q.get('user_id')) == i(V['id'])) and time.time() - float(q.get('ts') or time.time()) < 86400], key=lambda q: -i(q['id']))[:60],
+                     'quotes': [],
                      'myCut': 0 if isF(V) else sum(float(users.get(a, {}).get('cut') or 0) for a in anc),
                      'seq': {k: meta(c, 'seq_' + k) for k in KINDS.values()}}
     return base
@@ -248,39 +248,31 @@ def api():
             return ok({'ok': True, 'id': int(n), 'url': f'/media/{int(n)}'})
 
         # ---------- Qiymət yoxlama: agent sorğu göndərir, robot İSB-də imzaya qədər doldurub qiyməti və maşın məlumatını oxuyur ----------
-        if a == 'quoteadd':
+        if a == 'quoteadd':  # qiymət yoxlama = Sənədlər növbəsində xüsusi sənəd (robot imzaya qədər doldurur, imzalamır)
             with eng.begin() as c:
                 V = me(c)
                 if not V: return err('Giriş lazımdır', 401)
-                mine = [q for q in rows(c, 'quotes').values() if i(q.get('user_id')) == i(V['id']) and q.get('status') in ('yeni', 'isleyir')]
+                docs = rows(c, 'docs')
+                mine = [d for d in docs.values() if d.get('quote') and i(d.get('user_id')) == i(V['id']) and d.get('status') in ('yeni', 'baxilir')]
                 if len(mine) >= 3: return err('Növbədə artıq 3 qiymət sorğunuz var — cavab gəlsin')
-                qid = int(c.execute(text('INSERT INTO an_meta (k, v) VALUES (:k, 1) ON CONFLICT (k) DO UPDATE SET v=an_meta.v+1 RETURNING v'), {'k': 'seq_q'}).scalar())
-                d = {k: inp.get(k) for k in ('dqn', 'texpasport', 'fin', 'birth', 'id_card', 'license', 'no_license', 'person', 'voen', 'customer_phone', 'company', 'doc_type')}
-                d.update(id=qid, user_id=i(V['id']), status='yeni', ts=time.time(), created_at=time.strftime('%Y-%m-%d %H:%M', time.gmtime(time.time() + 4 * 3600)))
-                put(c, 'quotes', d); set_meta(c, 'rev', meta(c, 'rev') + 1)
-            return ok({'ok': True, 'id': qid})
-        if a == 'quotesent':  # agent qiyməti yoxlanmış sorğunu sənəd kimi imzaya göndərdi
-            with eng.begin() as c:
-                V = me(c); q = rows_one(c, 'quotes', i(inp.get('id')))
-                if not V or not q or (i(q.get('user_id')) != i(V['id']) and not isF(V)): return err('İcazə yoxdur', 403)
-                q = dict(q); q['sent'] = i(inp.get('doc')); put(c, 'quotes', q); set_meta(c, 'rev', meta(c, 'rev') + 1)
-            return ok({'ok': True})
-        if a == 'quotenext':  # robot: növbəti qiymət sorğusunu götür (eyni anda bir robot)
-            with eng.begin() as c:
-                if not isF(me(c)): return err('Yalnız robot', 403)
-                if eng.dialect.name == 'postgresql': c.execute(text('SELECT pg_advisory_xact_lock(779999)'))
-                qs = sorted([q for q in rows(c, 'quotes').values() if q.get('status') == 'yeni' or (q.get('status') == 'isleyir' and time.time() - float(q.get('t') or 0) > 300)], key=lambda q: i(q['id']))
-                if not qs: return ok({'ok': True, 'q': None})
-                q = dict(qs[0]); q.update(status='isleyir', t=time.time(), who=str(inp.get('who') or '')); put(c, 'quotes', q); set_meta(c, 'rev', meta(c, 'rev') + 1)
-            return ok({'ok': True, 'q': q})
+                did = int(c.execute(text('INSERT INTO an_meta (k, v) VALUES (:k, 1) ON CONFLICT (k) DO UPDATE SET v=an_meta.v+1 RETURNING v'), {'k': 'seq_d'}).scalar())
+                while did in docs: did = int(c.execute(text("UPDATE an_meta SET v=v+1 WHERE k='seq_d' RETURNING v")).scalar())
+                d = {k: inp.get(k) for k in ('dqn', 'texpasport', 'fin', 'birth', 'id_card', 'license', 'no_license', 'person', 'voen', 'customer_phone')}
+                d.update(id=did, user_id=i(V['id']), path=V['path'], quote=True, q_status='yeni', status='yeni', title=f"{d.get('dqn') or ''} — 🔎 Qiymət yoxlama",
+                         doc_type='', company='', note='', review_note='', created_at=time.strftime('%Y-%m-%d %H:%M', time.gmtime(time.time() + 4 * 3600)), ts=time.time())
+                put(c, 'docs', d)
+                lid = int(c.execute(text('INSERT INTO an_meta (k, v) VALUES (:k, 1) ON CONFLICT (k) DO UPDATE SET v=an_meta.v+1 RETURNING v'), {'k': 'seq_l'}).scalar())
+                put(c, 'log', {'id': lid, 'document_id': did, 'user_id': i(V['id']), 'action': 'qiymət yoxlaması istədi', 'note': '', 'created_at': d['created_at']})
+                set_meta(c, 'rev', meta(c, 'rev') + 1)
+            return ok({'ok': True, 'id': did})
         if a == 'quoteres':
             with eng.begin() as c:
                 if not isF(me(c)): return err('Yalnız robot', 403)
-                q = rows_one(c, 'quotes', i(inp.get('id')))
-                if not q: return ok({'ok': False})
-                q = dict(q); q.update(status='hazir' if inp.get('ok') else 'xeta', premium=inp.get('premium'), info=inp.get('info') or [], err=str(inp.get('err') or '')[:300],
+                d = rows_one(c, 'docs', i(inp.get('id')))
+                if not d or not d.get('quote'): return ok({'ok': False})
+                d = dict(d); d.update(status='qiymet', q_status='hazir' if inp.get('ok') else 'xeta', premium=inp.get('premium'), info=inp.get('info') or [], err=str(inp.get('err') or '')[:300],
                                       done_at=time.strftime('%Y-%m-%d %H:%M', time.gmtime(time.time() + 4 * 3600)))
-                put(c, 'quotes', q); set_meta(c, 'rev', meta(c, 'rev') + 1)
+                put(c, 'docs', d); set_meta(c, 'rev', meta(c, 'rev') + 1)
             return ok({'ok': True})
         if a == 'claim':  # robot sənədə başlamazdan əvvəl: "bu sənədi mən vururam" — iki robot eyni sənədi vurmasın
             with eng.begin() as c:
@@ -417,7 +409,8 @@ def sync(c, inp):
                 if r.get('status') not in (old.get('status'), 'yeni'): r['status'] = old.get('status')
                 if (r.get('review_note') or '') not in ('', old.get('review_note') or ''): r['review_note'] = old.get('review_note') or ''
                 r['isb_code'] = old.get('isb_code'); r['reviewed_by'] = old.get('reviewed_by')
-                for k in ('pdf_file', 'pdf_at', 'pol', 'pol_f', 'comm'): r[k] = old.get(k)  # PDF-i yalnız qurucu yükləyir
+                for k in ('pdf_file', 'pdf_at', 'pol', 'pol_f', 'comm', 'premium', 'info', 'q_status', 'err'): r[k] = old.get(k)  # PDF-i yalnız qurucu yükləyir
+                if old.get('quote') and old.get('status') == 'qiymet' and r.get('status') == 'yeni' and not r.get('quote'): pass  # qiymətdən birbaşa imzaya göndərmə
                 if r.get('pdf_req') != old.get('pdf_req'):  # yeni PDF istəyi
                     recent = [x for x in docs.values() if i(x.get('pdf_req_by') or x.get('user_id')) == vid and time.time() - float(x.get('pdf_req_ts') or 0) < 60]
                     if old.get('pdf_file') or recent:  # PDF artıq verilib, və ya 1 dəqiqə keçməyib — istək qəbul edilmir
