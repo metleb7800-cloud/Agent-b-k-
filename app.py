@@ -258,6 +258,7 @@ def api():
                 did = int(c.execute(text('INSERT INTO an_meta (k, v) VALUES (:k, 1) ON CONFLICT (k) DO UPDATE SET v=an_meta.v+1 RETURNING v'), {'k': 'seq_d'}).scalar())
                 while did in docs: did = int(c.execute(text("UPDATE an_meta SET v=v+1 WHERE k='seq_d' RETURNING v")).scalar())
                 d = {k: inp.get(k) for k in ('dqn', 'texpasport', 'fin', 'birth', 'id_card', 'license', 'no_license', 'person', 'voen', 'customer_phone')}
+                if not re.fullmatch(r'\d{2}[A-Z]{2}\d{3}', re.sub(r'[^A-Z0-9]', '', U(d.get('dqn')))): return err('DQN düzgün deyil (məs. 77FF777)')
                 d.update(id=did, user_id=i(V['id']), path=V['path'], quote=True, q_status='yeni', status='yeni', title=f"{d.get('dqn') or ''} — 🔎 Qiymət yoxlama",
                          doc_type='', company='', note='', review_note='', created_at=time.strftime('%Y-%m-%d %H:%M', time.gmtime(time.time() + 4 * 3600)), ts=time.time())
                 put(c, 'docs', d)
@@ -402,6 +403,10 @@ def sync(c, inp):
             if i(r.get('user_id')) != vid: raise Fail('İcazə yoxdur')
             r['path'] = V['path']
             if not isF(V): r.update(status='yeni', review_note='', isb_code=None, reviewed_by=None)
+            dq = re.sub(r'[^A-Z0-9]', '', U(r.get('dqn')))
+            if dq and not r.get('quote') and any(not x.get('quote') and re.sub(r'[^A-Z0-9]', '', U(x.get('dqn'))) == dq and x.get('status') in ('yeni', 'baxilir') and i(x.get('user_id')) == vid for x in docs.values()):
+                continue  # eyni DQN artıq növbədədir — ikinci sənəd yaradılmır
+            if dq and not re.fullmatch(r'\d{2}[A-Z]{2}\d{3}', dq): raise Fail('DQN düzgün deyil (məs. 77FF777)')
         else:
             if not own(old): raise Fail('Bu sənədi dəyişməyə icazə yoxdur')
             if not isF(V):
