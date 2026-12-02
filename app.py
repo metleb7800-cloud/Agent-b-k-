@@ -271,7 +271,7 @@ def api():
                 if not isF(me(c)): return err('Yalnız robot', 403)
                 d = rows_one(c, 'docs', i(inp.get('id')))
                 if not d or not d.get('quote'): return ok({'ok': False})
-                d = dict(d); d.update(status='qiymet', q_status='hazir' if inp.get('ok') else 'xeta', premium=inp.get('premium'), info=inp.get('info') or [], err=str(inp.get('err') or '')[:300],
+                d = dict(d); d.update(status='qiymet', q_status='hazir' if inp.get('ok') else 'xeta', premium=inp.get('premium'), info=inp.get('info') or [], raw=str(inp.get('raw') or '')[:6000], err=str(inp.get('err') or '')[:300],
                                       done_at=time.strftime('%Y-%m-%d %H:%M', time.gmtime(time.time() + 4 * 3600)))
                 put(c, 'docs', d); set_meta(c, 'rev', meta(c, 'rev') + 1)
             return ok({'ok': True})
@@ -417,7 +417,7 @@ def sync(c, inp):
                 for k in ('pdf_file', 'pdf_at', 'pol', 'pol_f', 'comm', 'premium', 'info', 'q_status', 'err'): r[k] = old.get(k)  # PDF-i yalnız qurucu yükləyir
                 if old.get('quote') and old.get('status') == 'qiymet' and r.get('status') == 'yeni' and not r.get('quote'): pass  # qiymətdən birbaşa imzaya göndərmə
                 if r.get('pdf_req') != old.get('pdf_req'):  # yeni PDF istəyi
-                    recent = [x for x in docs.values() if i(x.get('pdf_req_by') or x.get('user_id')) == vid and time.time() - float(x.get('pdf_req_ts') or 0) < 60]
+                    recent = time.time() - float(old.get('pdf_req_ts') or 0) < 60  # eyni sənəd: 1 dəqiqədə 1 dəfə
                     if old.get('pdf_file') or recent:  # PDF artıq verilib, və ya 1 dəqiqə keçməyib — istək qəbul edilmir
                         for k in ('pdf_req', 'pdf_req_by', 'pdf_tries', 'pdf_auto'): r[k] = old.get(k)
                     else: r['pdf_req_ts'] = time.time(); r['unpaid'] = False
