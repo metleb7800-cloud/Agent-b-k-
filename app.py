@@ -268,11 +268,11 @@ def api():
                 cand = [d for d in docs.values() if d.get('status') == 'tesdiq' and d.get('pdf_req') and not d.get('pdf_file') and N(d.get('dqn')) == dqn]
                 if not cand or not msg: return ok({'ok': False})
                 d = dict(sorted(cand, key=lambda x: str(x.get('pdf_req') or ''))[-1])
-                if d.get('pdf_err') == msg: return ok({'ok': True, 'same': True})
+                if d.get('pdf_err') == msg and d.get('unpaid') and not d.get('pdf_req'): return ok({'ok': True, 'same': True})
                 ts = time.strftime('%Y-%m-%d %H:%M', time.gmtime(time.time() + 4 * 3600))
-                d.update(pdf_err=msg, pdf_err_at=ts); put(c, 'docs', d)
+                d.update(pdf_err=msg, pdf_err_at=ts, unpaid=True, paid='', pdf_req='', pdf_req_prev=1); put(c, 'docs', d)  # istək bağlanır: "Ödənilməyib"
                 lid = int(c.execute(text('INSERT INTO an_meta (k, v) VALUES (:k, 1) ON CONFLICT (k) DO UPDATE SET v=an_meta.v+1 RETURNING v'), {'k': 'seq_l'}).scalar())
-                put(c, 'log', {'id': lid, 'document_id': int(d['id']), 'user_id': int(V['id']), 'action': 'PDF alınmadı', 'note': msg, 'created_at': ts})
+                put(c, 'log', {'id': lid, 'document_id': int(d['id']), 'user_id': int(V['id']), 'action': 'PDF alınmadı — Ödənilməyib', 'note': msg, 'created_at': ts})
                 set_meta(c, 'rev', meta(c, 'rev') + 1)
             return ok({'ok': True, 'doc': int(d['id'])})
         if a == 'pdfarm':  # robot: "Çıxarış" hansı sətirdə basıldı (Endirilənlər proqramı üçün)
@@ -386,7 +386,7 @@ def sync(c, inp):
                     recent = [x for x in docs.values() if i(x.get('pdf_req_by') or x.get('user_id')) == vid and time.time() - float(x.get('pdf_req_ts') or 0) < 60]
                     if old.get('pdf_file') or recent:  # PDF artıq verilib, və ya 1 dəqiqə keçməyib — istək qəbul edilmir
                         for k in ('pdf_req', 'pdf_req_by', 'pdf_tries', 'pdf_auto'): r[k] = old.get(k)
-                    else: r['pdf_req_ts'] = time.time()
+                    else: r['pdf_req_ts'] = time.time(); r['unpaid'] = False
                 r['pdf_err'] = '' if r.get('pdf_req') != old.get('pdf_req') else old.get('pdf_err', '')  # yeni PDF istəyi köhnə xətanı silir
             else:  # qurucunun köhnə nüsxəsi serverin oxuduğu PDF məlumatını silməsin
                 for k in ('pol', 'pol_f'):
