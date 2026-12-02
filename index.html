@@ -1554,4 +1554,14 @@ function render(){
   addEventListener('hashchange', render);
   render();
 })();
+
+// ---------- 🔄 Yenilə düyməsi (üzən, heç bir düymənin yerini dəyişmir) ----------
+(function refreshBtn(){
+  const add = () => { if (document.getElementById('refBtn') || !document.body) return;
+    const b = document.createElement('button'); b.id = 'refBtn'; b.type = 'button'; b.title = 'Saytı yenilə'; b.textContent = '🔄';
+    b.style.cssText = 'position:fixed;right:18px;bottom:84px;z-index:8500;width:46px;height:46px;border-radius:50%;border:0;background:#0f172a;color:#fff;font-size:20px;cursor:pointer;box-shadow:0 6px 18px #0004;display:flex;align-items:center;justify-content:center';
+    b.onclick = () => { b.style.transition = 'transform .6s'; b.style.transform = 'rotate(360deg)'; setTimeout(() => location.reload(), 150); };
+    document.body.appendChild(b); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', add); else add();
+})();
 </script></body></html>
