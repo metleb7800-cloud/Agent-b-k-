@@ -399,7 +399,7 @@ function pDocs(u, qs, done = false){
 function pNew(u, qs){
   const ed = qs && qs.get && qs.get('edit') ? S.docs.find(x => x.id === +qs.get('edit') && x.user_id === u.id) : null;
   const types = [...new Set(['İcbari sığorta','Könüllü sığorta','KASKO','Əmlak sığortası','Müqavilə','Ərizə', ...S.docs.map(d=>d.doc_type).filter(Boolean)])];
-  shell(u, 'new', `<h1 style="position:relative">${ed ? '✏ Düzəlt və yenidən göndər — #' + ed.id : 'Sənəd göndər'}${!ed && typeof xhr === 'function' ? `<button type="button" id="qBtn" style="position:absolute;right:0;top:50%;transform:translateY(-50%);border:0;border-radius:10px;padding:9px 16px;font-size:15px;font-weight:700;cursor:pointer;color:#fff;background:#7c3aed">🔎 Qiymət yoxla</button>` : ''}</h1>${ed && ed.review_note ? `<div class="flash err">Səbəb: ${e(ed.review_note)}</div>` : ''}<p class="muted">${isF(u) ? 'Sənəd sizin siyahınıza əlavə olunacaq.' : 'Göndərdiyiniz sənəd birbaşa qurucuya düşür.'}</p><div id="err"></div>
+  shell(u, 'new', `<h1 style="position:relative">${ed ? '✏ Düzəlt və yenidən göndər — #' + ed.id : 'Sənəd göndər'}</h1>${ed && ed.review_note ? `<div class="flash err">Səbəb: ${e(ed.review_note)}</div>` : ''}<p class="muted">${isF(u) ? 'Sənəd sizin siyahınıza əlavə olunacaq.' : 'Göndərdiyiniz sənəd birbaşa qurucuya düşür.'}</p><div id="err"></div>
     <form class="card form" id="f">
       <div class="row"><label>DQN *<input name="dqn" required class="up" placeholder="99NR324" pattern="\\d{2}-?[A-Za-z]{2}-?\\d{3}" title="Format: 99NR324"></label>
         <label>Texpasportun seriyası *<input name="texpasport" required class="up" placeholder="AB123456" pattern="[A-Za-z]{2}\\s?\\d{6}" title="2 hərf + 6 rəqəm, məs. AB123456"></label></div>
@@ -415,8 +415,16 @@ function pNew(u, qs){
       <label>Qeyd<textarea name="note" rows="3"></textarea></label>
       <label class="drop">Fayllar (şəkil, PDF, Word, Excel — hər biri max ${MAX_MB} MB)
         <input type="file" name="files" multiple accept="${ALLOWED.map(x=>'.'+x).join(',')}" id="fi"><span id="fl" class="muted">Telefondan birbaşa şəkil çəkə bilərsiniz</span></label>
-      <button class="btn wide">Göndər ↑</button></form>`);
+      <button class="btn wide">Göndər ↑</button>${!ed && typeof xhr === 'function' ? `<button type="button" id="qBtn" class="btn wide" style="background:#7c3aed;margin-top:10px">🔎 Qiymət yoxla</button>` : ''}</form>`);
   $('#fi').onchange = ev => $('#fl').textContent = [...ev.target.files].map(f=>f.name).join(', ');
+  const qpre = !ed && qs && qs.get && qs.get('quote') ? (S.quotes || []).find(x => x.id === +qs.get('quote')) : null;
+  if (qpre) { // qiymət yoxlamasından düzəliş
+    const F = $('#f'), sn = v => { const m = (v || '').match(/^([A-Z]+)(\d+)$/); return m ? [m[1], m[2]] : ['', v || '']; };
+    const [is, ino] = sn(qpre.id_card), [ds, dno] = sn(qpre.license), [op, pn] = (qpre.customer_phone || ' ').split(' ');
+    Object.entries({ dqn: qpre.dqn, texpasport: qpre.texpasport, fin: qpre.fin, birth: qpre.birth, id_ser: is, id_no: ino, dl_ser: ds, dl_no: dno, op, phone_no: pn, voen: qpre.voen })
+      .forEach(([k, v]) => { if (F[k] && v) F[k].value = v; });
+    if (qpre.no_license && F.no_dl) F.no_dl.checked = true;
+  }
   if (ed) { // köhnə məlumatları doldur
     const F = $('#f'), sn = v => { const m = (v || '').match(/^([A-Z]+)(\d+)$/); return m ? [m[1], m[2]] : ['', v || '']; };
     const [is, ino] = sn(ed.id_card), [ds, dno] = sn(ed.license), [op, pn] = (ed.customer_phone || ' ').split(' ');
@@ -437,7 +445,7 @@ function pNew(u, qs){
   document.querySelectorAll('[data-psn]').forEach(b => b.onclick = () => psnSet(b.dataset.psn));
   if ($('#qBtn')) $('#qBtn').onclick = () => quoteSend(u);
   if (ed && ed.person === 'huq') $('#f').voen.value = ed.voen || '';
-  psnSet(ed && ed.person === 'huq' ? 'huq' : 'fiz');
+  psnSet((ed || qpre) && (ed || qpre).person === 'huq' ? 'huq' : 'fiz'); try { dlSync(); } catch (e) {}
   $('#f').onsubmit = async ev => { ev.preventDefault();
     const f = new FormData(ev.target), files = [...$('#fi').files], err = m => $('#err').innerHTML = `<div class="flash err">${e(m)}</div>`;
     for (const x of files) {
@@ -1403,7 +1411,7 @@ function pQuote(u){
   const card = q => {
     const head = `<b>${e(q.dqn || '')}</b> <small class="muted">${e(q.texpasport || '')} · ${e(q.created_at || '')}${isF(u) ? ' · ' + e((U(q.user_id) || {}).name || '') : ''}</small>`;
     if (q.status === 'yeni' || q.status === 'isleyir') return `<div class="card">${head}<p style="margin:8px 0 0;color:#1d4ed8">⏳ ${q.status === 'isleyir' ? 'Robot İSB-də yoxlayır…' : 'Növbədədir…'}</p></div>`;
-    if (q.status === 'xeta') return `<div class="card" style="border-left:6px solid #dc2626">${head}<p style="margin:8px 0 0;color:#dc2626">⚠ ${e(q.err || 'Alınmadı')}</p></div>`;
+    if (q.status === 'xeta') return `<div class="card" style="border-left:6px solid #dc2626">${head}<p style="margin:8px 0 0;color:#dc2626">⚠ ${e(q.err || 'Alınmadı')}</p>${q.user_id === u.id ? acts(q) : ''}</div>`;
     const qq = quoteQ(q), res = qq.premium ? calcAll(qq, cut) : [];
     return `<div class="card" style="border-left:6px solid #16a34a">${head}
       <p style="margin:10px 0;font-size:22px">Sığorta haqqı: <b style="color:#15803d">${q.premium ? azn(q.premium) : '—'}</b></p>
@@ -1411,10 +1419,28 @@ function pQuote(u){
         <td>${r.pct != null && r.st === 'ok' ? r.pct + '%' : '—'}</td><td>${r.pct != null && r.st === 'ok' ? `<b style="color:${r.pct < 0 ? '#dc2626' : '#15803d'}">${azn(qq.premium * r.pct / 100)}</b>` : ''}</td>
         <td><small>${r.st === 'ok' ? (r.pct < 0 ? '❌ Olmaz' : '✅ Olar') : r.st === 'ban' ? '❌ Qadağa' : '⏳ ' + e(r.note || '')}</small></td></tr>`).join('')}</table>` : ''}
       <details${L.indexOf(q) === 0 ? ' open' : ''}><summary style="cursor:pointer;font-weight:600">🚗 Maşın məlumatları (İSB)</summary>
-      <table>${(q.info || []).map(([k, v]) => `<tr><td class="muted" style="width:240px">${e(k)}</td><td>${e(v)}</td></tr>`).join('') || '<tr><td class="muted">məlumat oxunmadı</td></tr>'}</table></details></div>`;
+      <table>${(q.info || []).map(([k, v]) => `<tr><td class="muted" style="width:240px">${e(k)}</td><td>${e(v)}</td></tr>`).join('') || '<tr><td class="muted">məlumat oxunmadı</td></tr>'}</table></details>${q.user_id === u.id ? acts(q) : ''}</div>`;
   };
+  const acts = q => q.sent ? `<p style="margin:10px 0 0;color:#16a34a;font-weight:700">✍ İmzaya göndərildi — <a href="#doc/${q.sent}">sənəd #${q.sent}</a></p>`
+    : `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid #eef2f7">
+      <select data-qco="${q.id}" style="width:auto;margin:0"><option value="">— Şirkət seçin —</option>${COMPANIES.map(c => `<option>${e(c)}</option>`).join('')}</select>
+      <button type="button" class="btn" data-qsend="${q.id}" style="background:#16a34a">✍ Birbaşa imzaya göndər</button>
+      <a class="btn ghost" href="#new?quote=${q.id}">✏ Düzəliş et</a></div>`;
   shell(u, 'qiymet', `<h1>🔎 Qiymət yoxlama</h1><p class="muted">“Sənəd göndər” formasını doldurub <b>🔎 Qiymət yoxla</b> basın. Robot İSB-də imzalamadan qiyməti və maşın məlumatını gətirir.</p>
+    <p class="muted" style="margin:0 0 10px">Yoxlanmış qiymətlər 1 gün ərzində burada qalır.</p>
     <a class="btn" href="#new">+ Yeni qiymət yoxla</a>${L.length ? L.map(card).join('') : '<div class="card"><p class="muted">Hələ qiymət sorğusu yoxdur.</p></div>'}`);
+  document.querySelectorAll('[data-qsend]').forEach(b => b.onclick = () => {
+    const q = L.find(x => x.id === +b.dataset.qsend), co = (document.querySelector(`[data-qco="${q.id}"]`) || {}).value;
+    if (!co) return alert('Şirkəti seçin: Atəşgah Sığorta və ya Sənaye Sığorta.');
+    if (!confirm(`${q.dqn} — ${co}\nSənəd İSB-də imzaya göndərilsin?`)) return;
+    const id = nid('d');
+    S.docs.push({ id, user_id:u.id, path:u.path, title: q.dqn + ' — ' + co, dqn: q.dqn, texpasport: q.texpasport, person: q.person || 'fiz', voen: q.voen || '', fin: q.fin || '', birth: q.birth || '',
+      id_card: q.id_card || '', license: q.license || '', no_license: !!q.no_license, doc_type: co, company: co, customer_name:'', customer_phone: q.customer_phone || '', amount:null, note:'', status:'yeni',
+      reviewed_by:null, review_note:'', created_at:now() });
+    logAdd(id, u.id, 'göndərdi'); if (!save()) { S = load(); return; }
+    try { xhr('POST', 'a=quotesent', { id: q.id, doc: id }); } catch (e) {}
+    toast('Sənəd imzaya göndərildi.'); watchSet(id); go('#docs');
+  });
 }
 
 function pCalc(u){
