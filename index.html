@@ -480,6 +480,10 @@ const PDF_MB = 4;
 const pdfOf = d => d.pdf_file ? S.files.find(f => f.id === d.pdf_file) : null;
 const codeOf = d => d.isb_code || ((String(d.review_note || '').match(/\b[A-Z]{2,5}\d{8,}\b/) || [])[0]) || '';
 const hasCode = d => !!d.isb_code || /\bPAT\d{8,}/.test(d.review_note || '');
+// PDF istəyi: 1 dəqiqədə 1 dəfə (server də yoxlayır)
+const pdfWaitSec = u => { const last = Math.max(+localStorage.getItem('agentnet_pdfreq_' + u.id) || 0, ...S.docs.filter(d => (d.pdf_req_by || d.user_id) === u.id).map(d => (+d.pdf_req_ts || 0) * 1000));
+  return Math.max(0, Math.ceil((last + 60000 - Date.now()) / 1000)); };
+const pdfMark = u => { try { localStorage.setItem('agentnet_pdfreq_' + u.id, String(Date.now())); } catch (e) {} };
 const ageMin = t => { const x = Date.parse(String(t || '').replace(' ', 'T')); return isNaN(x) ? 0 : (Date.now() - x) / 60000; };
 function pdfCtl(u, d){
   const inner = pdfBtn(u, d); if (d.status !== 'tesdiq' || !inner) return inner;
@@ -506,14 +510,14 @@ function pdfWire(u, d){
   if ($('#paidBtn')) $('#paidBtn').onclick = () => {
     if (!confirm('Müştəri ödənişi edib? Sənəd "Qüvvədədir" kimi qeyd olunacaq və PDF sistem tərəfindən avtomatik götürüləcək.')) return;
     d.paid = now(); d.paid_by = u.id;
-    if (!d.pdf_req && !d.pdf_file) { d.pdf_req = now(); d.pdf_req_by = u.id; d.pdf_auto = 1; d.pdf_err = ''; d.pdf_tries = (d.pdf_tries || 0) + 1; }
+    if (!d.pdf_req && !d.pdf_file && (isF(u) || !pdfWaitSec(u))) { pdfMark(u); d.pdf_req = now(); d.pdf_req_by = u.id; d.pdf_auto = 1; d.pdf_err = ''; d.pdf_tries = (d.pdf_tries || 0) + 1; }
     logAdd(d.id, u.id, 'ödənildi qeyd etdi'); save(); toast('Ödənildi — PDF avtomatik gələcək.'); render(); };
   if ($('#reVur')) $('#reVur').onclick = () => { if (!confirm('Sənəd yenidən İSB-də vurulsun?\n\nDiqqət: İSB-də artıq vurulubsa, ikinci şəhadətnamə yarana bilər.')) return;
     d.ver = (d.ver || 0) + 1; d.retry_at = now(); d.status = 'yeni'; logAdd(d.id, u.id, 'təkrar vurulmasını istədi'); save(); toast('Robot sənədi yenidən vuracaq.'); render(); };
   if (d.status !== 'tesdiq') return;
   const pf = pdfOf(d);
   if (pf && !isF(u) && d.user_id === u.id && !d.pdf_seen) { d.pdf_seen = true; save(); }
-  if ($('#pdfAsk')) $('#pdfAsk').onclick = () => { d.pdf_req = now(); d.pdf_req_by = u.id; d.pdf_err = ''; d.pdf_tries = (d.pdf_tries || 0) + 1; logAdd(d.id, u.id, d.pdf_req_prev ? 'PDF-i təkrar istədi' : 'PDF istədi'); d.pdf_req_prev = 1; save(); toast('PDF istəyi qurucuya göndərildi.'); render(); };
+  if ($('#pdfAsk')) $('#pdfAsk').onclick = () => { if (pdfOf(d)) return toast('PDF artıq verilib — yuxarıdan endirin.'); { const w = pdfWaitSec(u); if (w > 0 && !isF(u)) return toast(`PDF-i 1 dəqiqədə bir dəfə istəmək olar — ${w} saniyə gözləyin.`); } pdfMark(u); d.pdf_req = now(); d.pdf_req_by = u.id; d.pdf_err = ''; d.pdf_tries = (d.pdf_tries || 0) + 1; logAdd(d.id, u.id, d.pdf_req_prev ? 'PDF-i təkrar istədi' : 'PDF istədi'); d.pdf_req_prev = 1; save(); toast('PDF istəyi qurucuya göndərildi.'); render(); };
   if ($('#pdfGet')) $('#pdfGet').onclick = () => { const l = document.createElement('a'); l.href = pf.data; l.download = pf.name; l.click(); };
   if ($('#pdfUp')) { $('#pdfUp').onclick = () => $('#pdfIn').click();
     $('#pdfIn').onchange = async ev => { const x = ev.target.files[0]; if (!x) return;
