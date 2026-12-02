@@ -157,7 +157,7 @@ const canReview = v => isF(v);
 const roleName = u => u.role === 'agent' && u.depth > 3 ? 'Alt-agent' : ROLES[u.role];
 const childRole = u => u.role === 'founder' ? 'admin' : 'agent';
 const chain = path => path.split('/').filter(Boolean).map(id => e(U(id)?.name || '?')).join(' › ');
-const badge = s => { const [t,c] = STATUSES[s]; return `<span class="badge" style="background:${c}1a;color:${c}">${t}</span>`; };
+const badge = s => { const [t,c] = STATUSES[s] || (s === 'qiymet' ? ['🔎 Qiymət', '#7c3aed'] : [s, '#64748b']); return `<span class="badge" style="background:${c}1a;color:${c}">${t}</span>`; };
 const branchDocs = u => S.docs.filter(d => canSee(u, d)).sort((a,b) => b.id - a.id);
 const logAdd = (doc, uid, action, note=null) => S.log.push({ id:nid('l'), document_id:doc, user_id:uid, action, note, created_at:now() });
 
@@ -616,6 +616,7 @@ function pDoc(u, id){
         <form class="inline" id="cm"><input name="note" placeholder="Şərh yaz..." required><button class="btn sm">Göndər</button></form></div>
       ${u.role === 'founder' ? '<button class="btn danger sm" id="del">Sənədi sil</button>' : ''}</div></div>`);
   pdfWire(u, d);
+  if (d.quote) { const m = $('main'); if (m) m.insertAdjacentHTML('beforeend', `<div class="card" style="border-left:6px solid #7c3aed"><b>🔎 Bu, qiymət yoxlamasıdır</b> — robot İSB-də imzalamadan qiyməti yoxlayır. <a href="#qiymet">Nəticəyə bax →</a></div>`); }
   { const m = $('main'); if (m) { if (d.pdf_err && !d.pdf_file) m.insertAdjacentHTML('beforeend', `<div class="card" style="border-left:6px solid #dc2626"><b style="color:#dc2626">⚠ PDF alınmadı</b><p style="margin:6px 0 0">${e(d.pdf_err)}</p><small class="muted">${e(d.pdf_err_at || '')} · İSB-nin cavabı. ${(d.pdf_tries || 1) >= 2 ? '<b style="color:#dc2626">İkinci cəhd də alınmadı — adminlə əlaqə saxlayın.</b>' : 'Problem həll olunanda yuxarıdakı “🔁 PDF-i təkrar istə” düyməsini basın.'}</small></div>`); m.insertAdjacentHTML('beforeend', polCard(d, u)); } }
   document.querySelectorAll('.cpb').forEach(c => c.onclick = () => {
     const v = c.dataset.v, done = () => { document.querySelectorAll('.cpb.ok').forEach(x => { x.classList.remove('ok'); x.textContent = '📋'; }); c.classList.add('ok'); c.textContent = '✓'; };
@@ -1407,7 +1408,9 @@ function quoteQ(q){ // İSB-dən gələn məlumatı kalkulyatora çevir
     region: 'Bakı', electric: false, premium: +q.premium || 0, year: num(g(/buraxılış|istehsal|il\b/i)), tow: false };
 }
 function pQuote(u){
-  const L = (S.quotes || []).filter(q => isF(u) || q.user_id === u.id), cut = isF(u) ? 0 : +(S.myCut || 0);
+  // qiymət yoxlamaları Sənədlər növbəsindəki xüsusi sənədlərdir (1 gün görünür)
+  const L = S.docs.filter(d => d.quote && (isF(u) || d.user_id === u.id) && ageMin(d.created_at) < 1440).sort((a, b) => b.id - a.id)
+    .map(d => ({ ...d, status: d.status === 'qiymet' ? (d.q_status || 'hazir') : d.status === 'baxilir' ? 'isleyir' : 'yeni' })), cut = isF(u) ? 0 : +(S.myCut || 0);
   const card = q => {
     const head = `<b>${e(q.dqn || '')}</b> <small class="muted">${e(q.texpasport || '')} · ${e(q.created_at || '')}${isF(u) ? ' · ' + e((U(q.user_id) || {}).name || '') : ''}</small>`;
     if (q.status === 'yeni' || q.status === 'isleyir') return `<div class="card">${head}<p style="margin:8px 0 0;color:#1d4ed8">⏳ ${q.status === 'isleyir' ? 'Robot İSB-də yoxlayır…' : 'Növbədədir…'}</p></div>`;
@@ -1430,17 +1433,14 @@ function pQuote(u){
     <p class="muted" style="margin:0 0 10px">Yoxlanmış qiymətlər 1 gün ərzində burada qalır.</p>
     <a class="btn" href="#new">+ Yeni qiymət yoxla</a>${L.length ? L.map(card).join('') : '<div class="card"><p class="muted">Hələ qiymət sorğusu yoxdur.</p></div>'}`);
   document.querySelectorAll('[data-qsend]').forEach(b => b.onclick = () => {
-    const q = L.find(x => x.id === +b.dataset.qsend), co = (document.querySelector(`[data-qco="${q.id}"]`) || {}).value;
+    const d = S.docs.find(x => x.id === +b.dataset.qsend), co = (document.querySelector(`[data-qco="${d.id}"]`) || {}).value;
     if (!co) return alert('Şirkəti seçin: Atəşgah Sığorta və ya Sənaye Sığorta.');
-    if (!confirm(`${q.dqn} — ${co}\nSənəd İSB-də imzaya göndərilsin?`)) return;
-    const id = nid('d');
-    S.docs.push({ id, user_id:u.id, path:u.path, title: q.dqn + ' — ' + co, dqn: q.dqn, texpasport: q.texpasport, person: q.person || 'fiz', voen: q.voen || '', fin: q.fin || '', birth: q.birth || '',
-      id_card: q.id_card || '', license: q.license || '', no_license: !!q.no_license, doc_type: co, company: co, customer_name:'', customer_phone: q.customer_phone || '', amount:null, note:'', status:'yeni',
-      reviewed_by:null, review_note:'', created_at:now() });
-    logAdd(id, u.id, 'göndərdi'); if (!save()) { S = load(); return; }
-    try { xhr('POST', 'a=quotesent', { id: q.id, doc: id }); } catch (e) {}
-    toast('Sənəd imzaya göndərildi.'); watchSet(id); go('#docs');
+    if (!confirm(`${d.dqn} — ${co}\nSənəd İSB-də imzaya göndərilsin?`)) return;
+    Object.assign(d, { quote: false, from_quote: true, company: co, doc_type: co, title: d.dqn + ' — ' + co, status: 'yeni', review_note: '', ver: (d.ver || 0) + 1, created_at: now() });
+    logAdd(d.id, u.id, 'imzaya göndərdi'); if (!save()) { S = load(); return; }
+    toast('Sənəd imzaya göndərildi.'); watchSet(d.id); go('#docs');
   });
+
 }
 
 function pCalc(u){
