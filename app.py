@@ -266,6 +266,15 @@ def api():
                 put(c, 'log', {'id': lid, 'document_id': did, 'user_id': i(V['id']), 'action': 'qiymət yoxlaması istədi', 'note': '', 'created_at': d['created_at']})
                 set_meta(c, 'rev', meta(c, 'rev') + 1)
             return ok({'ok': True, 'id': did})
+        if a == 'premset':  # robot: İSB-də imza səhifəsindəki sığorta haqqı
+            with eng.begin() as c:
+                if not isF(me(c)): return err('Yalnız robot', 403)
+                d = rows_one(c, 'docs', i(inp.get('id')))
+                try: pr = round(float(inp.get('premium')), 2)
+                except Exception: pr = 0
+                if not d or not (5 <= pr <= 20000): return ok({'ok': False})
+                d = dict(d); d['isb_premium'] = pr; put(c, 'docs', d); set_meta(c, 'rev', meta(c, 'rev') + 1)
+            return ok({'ok': True})
         if a == 'quoteres':
             with eng.begin() as c:
                 if not isF(me(c)): return err('Yalnız robot', 403)
@@ -414,7 +423,7 @@ def sync(c, inp):
                 if r.get('status') not in (old.get('status'), 'yeni'): r['status'] = old.get('status')
                 if (r.get('review_note') or '') not in ('', old.get('review_note') or ''): r['review_note'] = old.get('review_note') or ''
                 r['isb_code'] = old.get('isb_code'); r['reviewed_by'] = old.get('reviewed_by')
-                for k in ('pdf_file', 'pdf_at', 'pol', 'pol_f', 'comm', 'premium', 'info', 'q_status', 'err'): r[k] = old.get(k)  # PDF-i yalnız qurucu yükləyir
+                for k in ('pdf_file', 'pdf_at', 'pol', 'pol_f', 'comm', 'premium', 'info', 'q_status', 'err', 'isb_premium'): r[k] = old.get(k)  # PDF-i yalnız qurucu yükləyir
                 if old.get('quote') and old.get('status') == 'qiymet' and r.get('status') == 'yeni' and not r.get('quote'): pass  # qiymətdən birbaşa imzaya göndərmə
                 if r.get('pdf_req') != old.get('pdf_req'):  # yeni PDF istəyi
                     recent = time.time() - float(old.get('pdf_req_ts') or 0) < 60  # eyni sənəd: 1 dəqiqədə 1 dəfə
@@ -423,7 +432,7 @@ def sync(c, inp):
                     else: r['pdf_req_ts'] = time.time(); r['unpaid'] = False
                 r['pdf_err'] = '' if r.get('pdf_req') != old.get('pdf_req') else old.get('pdf_err', '')  # yeni PDF istəyi köhnə xətanı silir
             else:  # qurucunun köhnə nüsxəsi serverin oxuduğu PDF məlumatını silməsin
-                for k in ('pol', 'pol_f'):
+                for k in ('pol', 'pol_f', 'isb_premium'):
                     if k in old and k not in r: r[k] = old[k]
                 if 'comm' in old and 'comm' not in r and r.get('pdf_file') == old.get('pdf_file'): r['comm'] = old['comm']
             if 'claim' in old and 'claim' not in r: r['claim'] = old['claim']
